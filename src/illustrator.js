@@ -47,9 +47,9 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
         } });
     }
 
-    function draft(name, entries, done) {
+    function draft(name, entries, kind, done) {
         const config = structuredClone(settings);
-        const messages = extractionMessages(name, entries);
+        const messages = extractionMessages(name, entries, kind);
         return queue.add({
             key: 'draft', name: 'AI 建档 · ' + name,
             cancel: () => done(null, '建档已停止'),
@@ -61,7 +61,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 status('正在提取角色 DNA');
                 try {
                     const raw = await analyze({ ...config, temperature: 0.15, tokens: 1024 }, messages, timeout(), getContext().getRequestHeaders);
-                    if (!job.stopped) done(parseDraft(name, raw));
+                    if (!job.stopped) done(parseDraft(name, raw, kind));
                 } catch (e) {
                     if (job.stopped) return;
                     if (e.name === 'TimeoutError') throw e;

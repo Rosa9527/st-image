@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bindDNA, extractionMessages, matchProfiles, parseDraft, profileData } from '../src/profiles.js';
+import { bindDNA, dnaTags, exampleDNA, originalFields, profileFields, extractionMessages, matchProfiles, parseDraft, profileData } from '../src/profiles.js';
 import { buildMessages, director } from '../src/prompt.js';
 import { initSettings } from '../src/settings.js';
 import { storyContext } from '../src/story.js';
@@ -50,8 +50,8 @@ test('AI draft uses only selected sources, keeps the requested name and requires
     const entries = [{ title: '相片', content: '林雾，有绿眼睛。' }];
     const messages = extractionMessages('林雾', entries);
     assert.deepEqual(JSON.parse(messages[1].content), { name: '林雾', entries });
-    const draft = parseDraft('林雾', '```json\n{"name":"other","keywords":["阿雾"],"dna":["green eyes","blue_coat","smiling"]}\n```');
-    assert.deepEqual(draft, { name: '林雾', keywords: ['林雾', '阿雾'], dna: 'green eyes' });
+    const draft = parseDraft('林雾', '```json\n{"name":"other","keywords":["阿雾"],"dna":{"eyes":["green eyes","blue_coat","smiling"]}}\n```');
+    assert.deepEqual(draft, { name: '林雾', keywords: ['林雾', '阿雾'], kind: 'original', dna: { identity: '', face: '', eyes: 'green eyes', nose: '', hair: '' } });
     assert.throws(() => parseDraft('林雾', '{"dna":[]}'));
     assert.throws(() => parseDraft('林雾', 'no data'));
     assert.throws(() => extractionMessages('林雾', []));
@@ -94,4 +94,55 @@ test('missing quota is not invented and failed requests do not return fake balan
     assert.equal(quota.anlas, null);
     assert.equal(quota.percent, null);
     await assert.rejects(queryQuota(config), /未授权/);
+});
+
+test('original DNA has five fields, caps each AI category at five and excludes transient tags', () => {
+    const message = extractionMessages('林雾', [{ title: '人物', content: '林雾' }])[0].content;
+    for (const key of originalFields) assert(message.includes('"' + key + '"'));
+    const draft = parseDraft('林雾', JSON.stringify({ dna: {
+        ...exampleDNA, eyes: exampleDNA.eyes + ', extra eye detail', hair: ['silver hair', 'blue_coat', 'smiling'],
+        traits: 'hat', tag: 'other (other)', extra: 'red hair',
+    } }));
+    assert.deepEqual(draft.dna, { ...exampleDNA, hair: 'silver hair' });
+    assert.throws(() => parseDraft('林雾', '{"dna":{"eyes":["smiling"]}}'));
+    assert.throws(() => parseDraft('林雾', '{"dna":[]}'));
+    assert.throws(() => profileData('林雾', '', {}));
+});
+
+test('fan template uses one canonical tag and optional short appearance only', () => {
+    const message = extractionMessages('齐云', [{ title: '人物', content: '齐云' }], 'fan')[0].content;
+    assert.match(message, /作品/);
+    assert(!message.includes('identity'));
+    const tag = 'qi yun (sea fog)';
+    const draft = parseDraft('齐云', JSON.stringify({ dna: {
+        tag, traits: ['black hair', 'coat', 'blue eyes', 'short hair', 'fourth'], face: 'pointed chin',
+    } }), 'fan');
+    assert.deepEqual(draft.dna, { tag, traits: 'black hair, blue eyes, short hair' });
+    assert.deepEqual(profileData('齐云', '', { tag }, 'fan').dna, { tag, traits: '' });
+    assert.throws(() => profileData('齐云', '', { tag: 'one, two' }, 'fan'));
+    assert.throws(() => parseDraft('齐云', '{"dna":{"tag":""}}', 'fan'));
+});
+
+test('mixed profiles bind to the correct character while keeping shot state separate', () => {
+    const original = profileData('林雾', '阿雾', exampleDNA);
+    const fan = profileData('齐云', '', { tag: 'qi yun (sea fog)', traits: 'blue eyes' }, 'fan');
+    const lines = [{ text: '齐云向阿雾挥手。' }];
+    const matched = matchProfiles([original, fan], lines);
+    const [system, user] = buildMessages(initSettings({}), { lines }, matched);
+    assert(system.content.includes('distinct double eyelids'));
+    assert(system.content.includes('character name (work title)'));
+    assert(user.content.includes('"kind":"fan"'));
+    assert(user.content.includes('"nose":"small delicate nose, high straight nose bridge"'));
+    const left = bindDNA(matched, 'C2', 'boy, qi yun (sea fog), waving');
+    const right = bindDNA(matched, 'C1', 'girl, fair skin, navy coat, looking back');
+    assert.equal(left, 'boy, qi yun (sea fog), blue eyes, waving');
+    assert.equal(right, Object.values(exampleDNA).join(', ') + ', navy coat, looking back');
+    assert.deepEqual(original.dna, exampleDNA);
+});
+
+test('v0.3 tags still apply and can be edited without losing unclassified features', () => {
+    assert.deepEqual(profileFields(mist), { extra: mist.dna });
+    const updated = profileData('林雾', mist.keywords, { ...profileFields(mist), eyes: 'green eyes', face: 'freckles' });
+    assert.deepEqual(dnaTags(updated), ['freckles', 'green eyes', 'silver hair']);
+    assert.equal(updated.dna.extra, mist.dna);
 });

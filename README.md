@@ -11,16 +11,35 @@
 5. 在 **总览** 把每轮上限调到 1，打开一段已有角色回复的聊天，点击 **分析最新剧情 / 续画**。想先检查提示词，可以先关闭 **插入分镜后自动绘制**，再从对应段落点 **查看提示词 / 绘制**。
 6. 满意后打开 **自动分析角色新回复** 和 **插入分镜后自动绘制**。每轮上限可设 1–10，初始值为 5。短剧情可能只选一两个镜头。
 
-**无需导入预设。** v0.3 会自动把 v0.2 未改动的默认预设升级为新内置版本，保留你编辑或导入过的预设。要切换到新版，可先导出备份，再点 **提示词 → 恢复内置**。自动分析默认关闭。
+**无需导入预设。** 内置预设随插件更新，升级时保留你编辑或导入过的预设。要切换到新版，可先导出备份，再点 **提示词 → 恢复内置**。自动分析默认关闭。
 
 ## 角色档案
 
-点击 **角色 → 新建角色**，输入名字，任选一种方式填写档案。
+点击 **角色 → 新建角色**，输入名字，选择档案类型。两种类型共用触发关键词，例如「林雾、阿雾」。
 
-- **手动建档**。例如名字填「林雾」，触发关键词填「林雾、阿雾」，角色 DNA 填 `silver hair, short hair, green eyes, mole under left eye`。只写长期稳定的外貌特征，让衣着、表情和动作跟随每一幕剧情。
-- **AI 建档**。展开 **从世界书提取 · AI 建档**，选一本世界书，搜索并勾选一个或多个条目，点击 **提取角色 DNA**。建档请求只向配置的 LLM 提供目标名字和勾选条目的标题、正文。检查返回的关键词和 DNA，按需修改后点 **保存档案**。
+### 原创角色
 
-档案保存在当前酒馆用户的插件设置里，跨聊天共用。点击已有档案可修改或删除。保存的内容只有名字、关键词和 DNA。**日常配图不会读取世界书**。
+手动填写或从世界书提取五项 DNA，每项建议 2–5 个英文标签。资料不足可以留空。AI 提取每项最多保留 5 个标签，手动填写不截断。
+
+| 字段 | 示例 |
+| --- | --- |
+| identity · 身份与肤色 | girl, east asian, early 20s, fair skin |
+| face · 脸型与五官 | small oval face, pointed chin, full lips |
+| eyes · 眼睛与眉毛 | dark brown eyes, large round eyes, distinct double eyelids, prominent aegyo sal, thin softly arched eyebrows |
+| nose · 鼻型与鼻梁 | small delicate nose, high straight nose bridge |
+| hair · 发色与发型 | warm brown hair, long wavy hair, wispy see-through bangs, face-framing hair |
+
+### 同人角色
+
+填一个通行的英文主标签，推荐 `character name (work title)` 形式。可以额外写少量辨识特征。AI 最多提取 3 个简要外貌标签。请核对主标签拼写，模型能否识别取决于 NovelAI 对该角色的收录情况。
+
+### 提取和使用
+
+1. 手动填入关键词和外貌，或展开 **从世界书提取 · AI 建档**，选一本世界书，搜索并勾选条目，点击 **提取角色 DNA**。插件按选中的档案类型切换提取模板，建档资料只包含目标名字和勾选条目的标题、正文。
+2. 检查关键词、外貌和同人主标签，按需修改后点 **保存档案**。切换类型后，保存时只保留当前类型的字段。衣着、表情、动作随剧情变化，无需填入档案。
+3. v0.3 单行档案继续生效。编辑时原标签位于 **旧版 DNA**，可以把标签移入对应分项并清空旧栏。未清空的旧标签仍会参与生图。
+
+档案保存在当前酒馆用户的插件设置里，跨聊天共用。点击已有档案可修改或删除。**日常配图不会读取世界书**。
 
 每次分析时，插件只在最新角色回复的可见正文中查找关键词。中英文逗号或顿号可分隔多个词，任一词出现即命中，忽略英文大小写和全半角差异。留空时默认使用名字，手填时请把需要触发的名字也列在其中。历史消息和玩家输入只提供剧情背景，不能触发档案。
 
@@ -62,7 +81,7 @@
     <title_styled>归港</title_styled>
     <prompts>
       <scene_composition>1girl, solo, harbor, mist, wide shot</scene_composition>
-      <character_1><profile>C1</profile><prompt>girl, navy coat, carrying a suitcase</prompt></character_1>
+      <character_1><profile>C1</profile><prompt>girl, navy coat, faint smile, looking back, carrying a suitcase</prompt></character_1>
     </prompts>
   </image>
 </images>

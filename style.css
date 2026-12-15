@@ -164,7 +164,7 @@ dialog.sti-dialog {
 .sti-dialog .sti-quota progress { width: 100%; height: 9px; accent-color: var(--sti-mint); }
 .sti-dialog .sti-quota small:empty, .sti-dialog [data-notice]:empty { display: none; }
 .sti-dialog .sti-quota small { overflow-wrap: anywhere; }
-.sti-dialog .sti-profiles [data-list-view], .sti-dialog [data-form], .sti-dialog [data-profiles], .sti-dialog .sti-source {
+.sti-dialog .sti-profiles [data-list-view], .sti-dialog [data-form], .sti-dialog [data-profiles], .sti-dialog .sti-source, .sti-dialog .sti-dna {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 13px;
@@ -173,7 +173,13 @@ dialog.sti-dialog {
 .sti-dialog .sti-empty { text-align: center; padding: 30px 15px; border: 1px dashed var(--sti-line); border-radius: 12px; color: var(--sti-mute); }
 .sti-dialog [data-profiles] button { text-align: left; display: grid; gap: 4px; padding: 14px; overflow-wrap: anywhere; }
 .sti-dialog [data-profiles] b { color: var(--sti-mint); font-size: 16px; }
-.sti-dialog [data-profiles] span { color: var(--sti-ink); }
+.sti-dialog [data-profiles] span {
+    color: var(--sti-ink);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
 .sti-dialog [data-delete] { color: #ffbfb2; }
 .sti-dialog [data-save] { margin-left: auto; }
 .sti-dialog [data-notice] { color: #ffdbac; }

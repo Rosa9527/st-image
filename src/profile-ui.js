@@ -1,4 +1,9 @@
-import { profileData } from './profiles.js';
+import { dnaTags, exampleDNA, fanFields, originalFields, profileData, profileFields } from './profiles.js';
+
+const labels = { identity: '身份与肤色', face: '脸型与五官', eyes: '眼睛与眉毛', nose: '鼻型与鼻梁', hair: '发色与发型' };
+const dnaInputs = originalFields.map(key =>
+    `<label>${labels[key]} · ${key}<textarea rows="2" data-${key} placeholder="${exampleDNA[key]}"></textarea></label>`
+).join('');
 
 export const profilePanel = `
     <div class="sti-profiles">
@@ -16,6 +21,10 @@ export const profilePanel = `
                 <button data-back>返回列表</button>
             </div>
             <label>名字<input data-name placeholder="例如 林雾"></label>
+            <label>档案类型<select data-kind>
+                <option value="original">原创角色 · 五项外貌</option>
+                <option value="fan">同人角色 · 角色名标签</option>
+            </select></label>
             <details data-source>
                 <summary>从世界书提取 · AI 建档</summary>
                 <div class="sti-source">
@@ -26,10 +35,18 @@ export const profilePanel = `
                     <button data-draft disabled>提取角色 DNA</button>
                 </div>
             </details>
-            <label>触发关键词<input data-keys placeholder="名字、别名，用逗号分隔，留空使用名字"></label>
-            <label>角色 DNA · 英文标签<textarea rows="4" data-dna placeholder="silver hair, short hair, green eyes, freckles"></textarea></label>
-            <small>保留五官、发色、常态发型和辨识特征。临时服装、动作、情绪请放在剧情里。</small>
             <span data-notice role="alert"></span>
+            <label>触发关键词<input data-keys placeholder="名字、别名，用逗号分隔，留空使用名字"></label>
+            <div data-original class="sti-dna">
+                <small>角色 DNA · 每项建议 2–5 个英文标签，资料不足可留空。</small>
+                ${dnaInputs}
+                <label data-legacy hidden>旧版 DNA · 保留的标签会一同生效<textarea rows="3" data-extra></textarea></label>
+            </div>
+            <div data-fan class="sti-dna" hidden>
+                <label>角色主标签 · 角色名 (作品名)<input data-tag placeholder="character name (work title)"></label>
+                <label>简要外貌 · 可选，建议最多 3 个标签<input data-traits placeholder="silver hair, green eyes"></label>
+            </div>
+            <small>保留五官、发色、常态发型和辨识特征。临时服装、动作、情绪请放在剧情里。</small>
             <div class="sti-row">
                 <button data-delete>删除</button>
                 <button data-save class="sti-primary">保存档案</button>
@@ -62,9 +79,9 @@ export function mountProfiles(panel, settings, actions, log) {
             const name = document.createElement('b');
             const keys = document.createElement('small');
             const dna = document.createElement('span');
-            name.textContent = profile.name;
+            name.textContent = profile.name + (profile.kind === 'fan' ? ' · 同人' : ' · 原创');
             keys.textContent = '触发 · ' + profile.keywords.join('、');
-            dna.textContent = profile.dna;
+            dna.textContent = dnaTags(profile).join(', ');
             card.append(name, keys, dna);
             card.onclick = () => open(profile);
             container.append(card);
@@ -90,6 +107,15 @@ export function mountProfiles(panel, settings, actions, log) {
         list();
     }
 
+    const fields = kind => kind === 'fan' ? fanFields : [...originalFields, 'extra'];
+    function showKind() {
+        const fan = $('kind').value === 'fan';
+        $('original').hidden = fan;
+        $('fan').hidden = !fan;
+        $('notice').textContent = '';
+    }
+    $('kind').onchange = showKind;
+
     function open(profile) {
         editing = profile;
         $('list-view').hidden = true;
@@ -97,7 +123,11 @@ export function mountProfiles(panel, settings, actions, log) {
         $('heading').textContent = profile ? '编辑角色' : '新建角色';
         $('name').value = profile?.name ?? '';
         $('keys').value = profile?.keywords.join(', ') ?? '';
-        $('dna').value = profile?.dna ?? '';
+        $('kind').value = profile?.kind ?? 'original';
+        const dna = profile ? profileFields(profile) : {};
+        for (const key of [...fields('original'), ...fanFields]) $(key).value = dna[key] ?? '';
+        $('legacy').hidden = !dna.extra;
+        showKind();
         $('delete').hidden = !profile;
         $('notice').textContent = '';
         $('name').focus();
@@ -113,14 +143,19 @@ export function mountProfiles(panel, settings, actions, log) {
     };
     $('save').onclick = () => {
         try {
-            const data = profileData($('name').value, $('keys').value, $('dna').value);
+            const kind = $('kind').value;
+            const dna = Object.fromEntries(fields(kind).map(key => [key, $(key).value]));
+            const data = profileData($('name').value, $('keys').value, dna, kind);
             if (settings.profiles.some(p => p !== editing && p.name === data.name)) throw new Error('已有同名角色，请选择其他名字');
             if (editing) Object.assign(editing, data);
             else settings.profiles.push(data);
             actions.save();
             showList();
             log('已保存角色 · ' + data.name);
-        } catch (e) { $('notice').textContent = e.message; }
+        } catch (e) {
+            $('notice').textContent = e.message;
+            $('notice').scrollIntoView({ block: 'nearest' });
+        }
     };
 
     // No book is read at startup or during normal scene planning.
@@ -201,14 +236,15 @@ export function mountProfiles(panel, settings, actions, log) {
         const source = [...selected].map(({ title, content }) => ({ title, content }));
         setBusy(true);
         $('notice').textContent = '已加入串行队列，可在任务页停止';
-        const accepted = actions.draft($('name').value, source, (data, error) => {
+        const kind = $('kind').value;
+        const accepted = actions.draft($('name').value, source, kind, (data, error) => {
             setBusy(false);
             if (!data) {
                 $('notice').textContent = error;
                 return;
             }
             $('keys').value = data.keywords.join(', ');
-            $('dna').value = data.dna;
+            for (const [key, value] of Object.entries(data.dna)) $(key).value = value;
             $('source').open = false;
             $('notice').textContent = '已提取草稿，请检查关键词与 DNA 后保存';
         });

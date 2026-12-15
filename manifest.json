@@ -6,7 +6,7 @@
     "js": "index.js",
     "css": "style.css",
     "author": "Rosa9527",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "homePage": "https://github.com/Rosa9527/st-image",
     "generate_interceptor": "stImageHidePrompts"
 }
