@@ -38,8 +38,9 @@ export function createQueue(report, locks = globalThis.navigator?.locks) {
             return true;
         },
         cancel(all = false) {
-            if (all) pending.length = 0;
-            if (active) {
+            if (all) for (const job of pending.splice(0)) job.cancel?.();
+            if (active && !active.stopped) {
+                active.cancel?.();
                 active.stopped = true;
                 active.status = '已停止，等待当前请求返回';
             }

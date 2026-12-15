@@ -123,3 +123,24 @@ export async function draw(config, shot, signal) {
     const response = await request(url, body, bearer(config.naiKey), signal);
     return { ...await decodeImage(await response.arrayBuffer()), seed: body.parameters.seed };
 }
+
+export async function queryQuota(config, signal) {
+    const url = validateNovel(config);
+    url.pathname = url.pathname.replace(/\/ai\/generate-image$/, '/user/subscription');
+    const response = await fetch(url, {
+        signal, headers: { ...bearer(config.naiKey), Accept: 'application/json' },
+    });
+    if (!response.ok) throw new Error(response.status === 401 ? 'NovelAI 令牌无效或未授权' : 'HTTP ' + response.status);
+    const { tier, active, usage, trainingStepsLeft } = await response.json();
+    const percent = Number.isFinite(usage?.percent) ? usage.percent : null;
+    const balance = value => value != null && Number.isFinite(Number(value)) ? Number(value) : null;
+    const fixed = balance(trainingStepsLeft?.fixedTrainingStepsLeft);
+    const purchased = balance(trainingStepsLeft?.purchasedTrainingSteps);
+    const anlas = fixed === null && purchased === null ? null : (fixed ?? 0) + (purchased ?? 0);
+    if (percent === null && anlas === null && tier == null) throw new Error('接口未返回订阅数据');
+    return {
+        tier: ['Free', 'Tablet', 'Scroll', 'Opus'][tier] ?? 'NovelAI', active,
+        percent, negative: usage?.isNegative === true, seconds: usage?.timeUntilNextPercent,
+        anlas, fixed, purchased, checked: new Date(),
+    };
+}

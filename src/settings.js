@@ -1,13 +1,22 @@
+import { mountProfiles, profilePanel } from './profile-ui.js';
+import { mountQuota, quotaPanel } from './quota.js';
 import { director, importPreset } from './prompt.js';
 
 export function initSettings(store) {
-    if (store.stImage?.version === 2) return store.stImage;
     const previous = store.stImage;
+    if (previous?.version === 3) return previous;
+    if (previous?.version === 2) {
+        // v0.2 persisted the actual preset text, including the untouched default.
+        const old = previous.preset || '';
+        const isBuiltin = old.length === 443 && Array.from(old).reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 0) === 366434215;
+        Object.assign(previous, { version: 3, profiles: [], refreshQuota: true, preset: isBuiltin ? '' : old });
+        return previous;
+    }
     store.stImage = {
-        version: 2, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
+        version: 3, profiles: [], refreshQuota: true, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
         llmUrl: '', llmKey: '', model: '', proxy: true, depth: 2, temperature: 0.5, tokens: 8192,
         naiUrl: 'https://image.novelai.net', naiKey: '', effort: 'medium', size: '832x1216', scale: 7, seed: 0,
-        preset: director, notes: '', cast: '', style: previous?.style || 'best quality, amazing quality, very aesthetic',
+        preset: '', notes: '', cast: '', style: previous?.style || 'best quality, amazing quality, very aesthetic',
         negative: 'lowres, blurry, bad anatomy, watermark, jpeg artifacts',
         position: null, legacy: previous,
     };
@@ -64,7 +73,8 @@ const sections = [
         </div>
         ${area('notes', '本轮选镜偏好', 2)}
         <small>手动分析不受开关和字数限制。已有分镜时，只补画缺失的图片。</small>
-        <button data-act="manual" class="sti-primary"><i class="fa-solid fa-wand-magic-sparkles"></i> 分析最新剧情 / 续画</button>`],
+        <button data-act="manual" class="sti-primary"><i class="fa-solid fa-wand-magic-sparkles"></i> 分析最新剧情 / 续画</button>
+        ${quotaPanel}`],
     ['LLM', 'pen-nib', `
         <strong>剧情分析 · Chat Completions</strong>
         ${field('llmUrl', 'API 地址', 'placeholder="https://api.example.com/v1"')}
@@ -80,6 +90,8 @@ const sections = [
         <strong>NovelAI Diffusion V5 Full</strong>
         ${field('naiUrl', 'NovelAI 地址')}
         ${field('naiKey', '访问令牌', 'type="password" autocomplete="off"')}
+        ${quotaPanel}
+        ${toggle('refreshQuota', '每张保存后刷新额度')}
         <label>质量档位<select name="effort">
             <option value="medium">Medium · 14 步</option><option value="high">High · 23 步</option>
         </select></label>
@@ -96,7 +108,7 @@ const sections = [
     ['提示词', 'sliders', `
         ${area('style', '固定画风 · 英文前缀', 2)}
         ${area('negative', '负面提示词', 2)}
-        ${area('cast', '角色设定 · 外貌与服装')}
+        ${area('cast', '常驻补充设定 · 每轮发送，按需填写')}
         ${area('preset', '分镜预设 · 可编辑', 7)}
         <div class="sti-actions">
             <button data-act="import">导入 JSON</button><button data-act="export">导出</button>
@@ -104,6 +116,7 @@ const sections = [
         </div>
         <input type="file" accept=".json" hidden>
         <small>可导入 st-chatu8 上下文预设中的已启用文本条目。插件自动补充段落编号和 XML 格式约定。</small>`],
+    ['角色', 'address-book', profilePanel],
     ['任务', 'list-check', `
         <strong>串行队列</strong><div data-tasks>暂无任务</div>
         <div class="sti-actions">
@@ -148,19 +161,23 @@ export function mountSettings(settings, actions) {
     launcher.textContent = 'ST Image · 剧情插图';
     launcher.onclick = fab.onclick;
     document.querySelector('#extensions_settings2, #extensions_settings')?.append(launcher);
+    const quota = mountQuota(panel, actions.quota);
+    mountProfiles(panel, settings, actions, log);
     const inputs = panel.querySelectorAll('[name]');
     for (const el of inputs) {
         if (el.type === 'checkbox') el.checked = settings[el.name];
-        else el.value = settings[el.name];
+        else el.value = el.name === 'preset' ? settings.preset || director : settings[el.name];
         el.oninput = () => {
             if (el.type === 'number' && (!el.value || !el.validity.valid)) return;
             settings[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? el.valueAsNumber : el.value;
+            if (el.name === 'preset' && el.value === director) settings.preset = '';
+            if (['naiUrl', 'naiKey'].includes(el.name)) quota(null);
             actions.save();
         };
         if (el.type === 'number') el.onblur = () => { el.value = settings[el.name]; };
     }
     bind('close', () => panel.close());
-    bind('tasks', () => tab(4));
+    bind('tasks', () => tab(5));
     bind('manual', actions.manual);
     bind('test', actions.test);
     bind('stop', () => { actions.cancel(false); log('已请求停止当前任务'); });
@@ -175,7 +192,7 @@ export function mountSettings(settings, actions) {
     bind('reset', () => { if (confirm('用内置预设替换当前分镜预设？')) changePreset(director); });
     bind('export', () => {
         const link = document.createElement('a');
-        const data = { entries: [{ enabled: true, name: '分镜预设', role: 'system', content: settings.preset }] };
+        const data = { entries: [{ enabled: true, name: '分镜预设', role: 'system', content: settings.preset.trim() || director }] };
         link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
         link.download = 'st-image-preset.json';
         link.click();
@@ -212,7 +229,7 @@ export function mountSettings(settings, actions) {
         const list = [active, ...pending].filter(Boolean).map(job => job.name + ' · ' + job.status);
         $('[data-tasks]').textContent = list.join('\n') || '暂无等待任务';
     }
-    return { queue, log, edit, result: text => { $('pre').textContent = text; } };
+    return { queue, log, edit, quota, result: text => { $('pre').textContent = text; } };
 }
 
 function edit(shot, saved, submit) {

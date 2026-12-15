@@ -29,7 +29,7 @@ test('literal markup, backticks and macros round-trip without creating live tags
     assert.equal(readShots(text)[0].scene, scene);
 });
 
-function setup(overrides = {}) {
+function setup({ quota, ...overrides } = {}) {
     const calls = [];
     const message = { mes: marked, swipe_id: 0, swipe_info: [{}], swipes: [marked] };
     const context = {
@@ -45,6 +45,7 @@ function setup(overrides = {}) {
         generate: async (_, shot) => { calls.push(shot.scene); return { seed: 1 }; },
         upload: async () => { calls.push('upload'); return '/user/images/st-image/one.png'; },
         ui: {
+            quota,
             queue(s) { if (!s.active && !s.pending.length) finish(); },
             log(text, failed) { if (failed) calls.push(text); },
         },
@@ -127,4 +128,25 @@ test('new turns and redraws share a single queue that pauses after an error', as
     await done;
     assert.deepEqual(order, ['a', '429', 'b', 'c']);
     assert.equal(peak, 1);
+});
+
+test('quota is awaited after each save and quota failure does not pause subsequent images', async () => {
+    const states = [];
+    const { calls, enqueue, done } = setup({
+        quota: value => states.push(value),
+        async query() {
+            await new Promise(resolve => setTimeout(resolve, 5));
+            calls.push('quota');
+            if (calls.filter(s => s === 'quota').length === 1) throw new Error('HTTP 503');
+            return { percent: 74 };
+        },
+    });
+    enqueue(0);
+    await done;
+    assert.deepEqual(calls, [
+        'scene 0', 'upload', 'render', 'save', 'quota',
+        'scene 1', 'upload', 'render', 'save', 'quota',
+    ]);
+    assert.match(states[1], /503/);
+    assert.deepEqual(states.at(-1), { percent: 74 });
 });

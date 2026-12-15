@@ -1,4 +1,5 @@
-import { ask, draw, validateNovel } from './providers.js';
+import { extractionMessages, matchProfiles, parseDraft } from './profiles.js';
+import { ask, draw, queryQuota, validateNovel } from './providers.js';
 import { buildMessages, parsePlan } from './prompt.js';
 import { insertShots, marker, readShots, reply, storyContext, storyLines } from './story.js';
 import { createQueue } from './queue.js';
@@ -7,7 +8,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const timeout = () => AbortSignal.timeout(300000);
 const testAnswer = [{ role: 'user', content: 'Reply with OK.' }];
 
-export function createIllustrator({ getContext, settings, upload, ui, render, generate = draw, analyze = ask }) {
+export function createIllustrator({ getContext, settings, upload, ui, render, generate = draw, analyze = ask, query = queryQuota }) {
     const queue = createQueue(ui.queue);
     let nextAllowed = 0;
     function error(e) {
@@ -22,6 +23,52 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
             await analyze({ ...config, tokens: 128 }, testAnswer, timeout(), getContext().getRequestHeaders);
             if (!job.stopped) ui.log('LLM 连接成功');
         } });
+    }
+
+    async function refresh(config, job) {
+        const applicable = () => !job.stopped && config.naiKey === settings.naiKey && config.naiUrl === settings.naiUrl;
+        if (!applicable()) return;
+        ui.quota('正在查询…');
+        try {
+            const data = await query(config, AbortSignal.timeout(12000));
+            if (applicable()) ui.quota(data);
+        } catch (e) {
+            if (applicable()) ui.quota('查询失败 · ' + e.message);
+        } finally {
+            if (job.stopped && config.naiKey === settings.naiKey && config.naiUrl === settings.naiUrl) ui.quota('查询已停止');
+        }
+    }
+
+    function quota() {
+        const config = structuredClone(settings);
+        queue.add({ key: 'quota', name: '查询 NovelAI 额度', error, async run(job, status) {
+            status('正在查询额度');
+            await refresh(config, job);
+        } });
+    }
+
+    function draft(name, entries, done) {
+        const config = structuredClone(settings);
+        const messages = extractionMessages(name, entries);
+        return queue.add({
+            key: 'draft', name: 'AI 建档 · ' + name,
+            cancel: () => done(null, '建档已停止'),
+            error: e => {
+                done(null, e.message);
+                error(e);
+            },
+            async run(job, status) {
+                status('正在提取角色 DNA');
+                try {
+                    const raw = await analyze({ ...config, temperature: 0.15, tokens: 1024 }, messages, timeout(), getContext().getRequestHeaders);
+                    if (!job.stopped) done(parseDraft(name, raw));
+                } catch (e) {
+                    if (job.stopped) return;
+                    if (e.name === 'TimeoutError') throw e;
+                    done(null, e.message);
+                }
+            },
+        });
     }
 
     function enqueue(id, { auto = false, edit } = {}) {
@@ -74,10 +121,12 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 const story = storyContext(chat, id, config.depth);
                 if (!story.lines.length) throw new Error('没有可分析的正文');
                 status('LLM 正在分析剧情', '…');
-                const raw = await analyze(config, buildMessages(config, story), timeout(), getRequestHeaders);
+                const profiles = matchProfiles(config.profiles ?? [], story.lines);
+                if (profiles.length) ui.log(name + ' · 命中角色 ' + profiles.map(p => p.name).join('、'));
+                const raw = await analyze(config, buildMessages(config, story, profiles), timeout(), getRequestHeaders);
                 if (!current()) return;
                 ui.result(raw);
-                shots = parsePlan(raw, story.lines, config.count).map(s => ({ ...s, id: uuidv4() }));
+                shots = parsePlan(raw, story.lines, config.count, profiles).map(s => ({ ...s, id: uuidv4() }));
                 await publish(insertShots(text, story.lines, shots));
                 ui.log(name + ' · 已插入 ' + shots.length + ' 个分镜');
                 if (!config.autoDraw) return;
@@ -109,9 +158,10 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 const next = edit ? text.replace(edit.raw, () => marker(edit)) : text;
                 await publish(next, { path, seed: image.seed, id: shot.id });
                 ui.log(`${name} · ${progress} 已保存`);
+                if (config.refreshQuota && ui.quota && current()) await refresh(config, job);
             }
         } });
         if (!accepted) skip('该任务已在队列中');
     }
-    return { enqueue, test, cancel: queue.cancel, resume: queue.resume };
+    return { enqueue, test, draft, quota, cancel: queue.cancel, resume: queue.resume };
 }

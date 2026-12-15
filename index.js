@@ -15,6 +15,9 @@ const ui = mountSettings(settings, {
     cancel: all => worker.cancel(all),
     resume: () => worker.resume(),
     test: () => worker.test(),
+    quota: () => worker.quota(),
+    draft: (...args) => worker.draft(...args),
+    getContext,
 });
 const render = mountRenderer(getContext, ui, (id, edit) => worker.enqueue(id, { edit }));
 const worker = createIllustrator({
