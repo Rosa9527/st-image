@@ -1,22 +1,31 @@
 import { mountProfiles, profilePanel } from './profile-ui.js';
 import { mountQuota, quotaPanel } from './quota.js';
-import { director, importPreset } from './prompt.js';
+import { builtinPreset } from './prompt.js';
+import { preset } from './presets.js';
+import { mountPresets, presetPanel } from './preset-ui.js';
 
 export function initSettings(store) {
     const previous = store.stImage;
-    if (previous?.version === 3) return previous;
+    if (previous?.version === 4) return previous;
     if (previous?.version === 2) {
         // v0.2 persisted the actual preset text, including the untouched default.
         const old = previous.preset || '';
         const isBuiltin = old.length === 443 && Array.from(old).reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 0) === 366434215;
         Object.assign(previous, { version: 3, profiles: [], refreshQuota: true, preset: isBuiltin ? '' : old });
+    }
+    if (previous?.version === 3) {
+        const old = previous.preset || '';
+        const presets = [builtinPreset()];
+        if (old.trim()) presets.push(preset('旧版自定义预设', [{ name: '原分镜预设', content: old, role: 'user' }]));
+        Object.assign(previous, { version: 4, presets, presetIndex: presets.length - 1 });
+        delete previous.preset;
         return previous;
     }
     store.stImage = {
-        version: 3, profiles: [], refreshQuota: true, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
+        version: 4, profiles: [], refreshQuota: true, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
         llmUrl: '', llmKey: '', model: '', proxy: true, depth: 2, temperature: 0.5, tokens: 8192,
         naiUrl: 'https://image.novelai.net', naiKey: '', effort: 'medium', size: '832x1216', scale: 7, seed: 0,
-        preset: '', notes: '', cast: '', style: previous?.style || 'best quality, amazing quality, very aesthetic',
+        presets: [builtinPreset()], presetIndex: 0, notes: '', cast: '', style: previous?.style || 'best quality, amazing quality, very aesthetic',
         negative: 'lowres, blurry, bad anatomy, watermark, jpeg artifacts',
         position: null, legacy: previous,
     };
@@ -106,16 +115,12 @@ const sections = [
         </div>
         <small>Euler Ancestral · 每次一张 · 角色位置自动。生图由浏览器直连。</small>`],
     ['提示词', 'sliders', `
-        ${area('style', '固定画风 · 英文前缀', 2)}
-        ${area('negative', '负面提示词', 2)}
-        ${area('cast', '常驻补充设定 · 每轮发送，按需填写')}
-        ${area('preset', '分镜预设 · 可编辑', 7)}
-        <div class="sti-actions">
-            <button data-act="import">导入 JSON</button><button data-act="export">导出</button>
-            <button data-act="reset">恢复内置</button>
-        </div>
-        <input type="file" accept=".json" hidden>
-        <small>可导入 st-chatu8 上下文预设中的已启用文本条目。插件自动补充段落编号和 XML 格式约定。</small>`],
+        ${presetPanel}
+        <details class="sti-extras"><summary>画风、负面提示词与常驻补充设定</summary>
+            ${area('style', '固定画风 · 英文前缀', 2)}
+            ${area('negative', '负面提示词', 2)}
+            ${area('cast', '常驻补充设定 · 随角色档案发送')}
+        </details>`],
     ['角色', 'address-book', profilePanel],
     ['任务', 'list-check', `
         <strong>串行队列</strong><div data-tasks>暂无任务</div>
@@ -126,7 +131,7 @@ const sections = [
         <small>停止后将丢弃正在生成的结果，等待请求结束。失败时队列暂停，确认服务端未在生成后再恢复。回到总览可续画未完成的镜头。</small>`],
     ['日志', 'clock-rotate-left', `
         <strong>最近活动</strong><div data-log></div>
-        <details><summary>上次 LLM 原始输出</summary><pre></pre></details>`],
+        <details><summary>上次 LLM 原始输出</summary><pre data-raw></pre></details>`],
 ];
 
 export function mountSettings(settings, actions) {
@@ -166,11 +171,10 @@ export function mountSettings(settings, actions) {
     const inputs = panel.querySelectorAll('[name]');
     for (const el of inputs) {
         if (el.type === 'checkbox') el.checked = settings[el.name];
-        else el.value = el.name === 'preset' ? settings.preset || director : settings[el.name];
+        else el.value = settings[el.name];
         el.oninput = () => {
             if (el.type === 'number' && (!el.value || !el.validity.valid)) return;
             settings[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? el.valueAsNumber : el.value;
-            if (el.name === 'preset' && el.value === director) settings.preset = '';
             if (['naiUrl', 'naiKey'].includes(el.name)) quota(null);
             actions.save();
         };
@@ -183,29 +187,7 @@ export function mountSettings(settings, actions) {
     bind('stop', () => { actions.cancel(false); log('已请求停止当前任务'); });
     bind('cancel', () => { actions.cancel(true); log('已停止全部任务'); });
     bind('resume', actions.resume);
-    const preset = $('[name=preset]');
-    const changePreset = text => {
-        preset.value = text;
-        preset.oninput();
-        log('分镜预设已更新');
-    };
-    bind('reset', () => { if (confirm('用内置预设替换当前分镜预设？')) changePreset(director); });
-    bind('export', () => {
-        const link = document.createElement('a');
-        const data = { entries: [{ enabled: true, name: '分镜预设', role: 'system', content: settings.preset.trim() || director }] };
-        link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-        link.download = 'st-image-preset.json';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    });
-    const file = $('[type=file]');
-    bind('import', () => file.click());
-    file.onchange = async () => {
-        if (!file.files.length) return;
-        try { changePreset(importPreset(JSON.parse(await file.files[0].text()))); }
-        catch (e) { log(e.message, true); }
-        finally { file.value = ''; }
-    };
+    mountPresets(panel, settings, actions, log);
     let last = '就绪';
     let pausedState = false;
     function log(text, failed = false) {
@@ -229,7 +211,7 @@ export function mountSettings(settings, actions) {
         const list = [active, ...pending].filter(Boolean).map(job => job.name + ' · ' + job.status);
         $('[data-tasks]').textContent = list.join('\n') || '暂无等待任务';
     }
-    return { queue, log, edit, quota, result: text => { $('pre').textContent = text; } };
+    return { queue, log, edit, quota, result: text => { $('[data-raw]').textContent = text; } };
 }
 
 function edit(shot, saved, submit) {

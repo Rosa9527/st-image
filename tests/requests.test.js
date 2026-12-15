@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMessages, importPreset, locateShot } from '../src/prompt.js';
+import { importPresets } from '../src/presets.js';
+import { compilePrompt, locateShot } from '../src/prompt.js';
 import { ask, decodeImage, draw, novelRequest } from '../src/providers.js';
 import { initSettings } from '../src/settings.js';
 import { storyContext } from '../src/story.js';
@@ -22,7 +23,7 @@ test('migration does not reuse an image API token for text analysis or enable au
 
 test('uses enabled preset entries, latest input and cleaned numbered plot', () => {
     const config = defaults();
-    config.preset = importPreset({ NAI_V5: { entries: [
+    config.presets = importPresets({ NAI_V5: { entries: [
         { content: 'ignore', enabled: false },
         { content: '{{上下文}} {{正文}} {{用户需求}} {{角色启用列表}} {{世界书触发}}', enabled: true },
     ] } });
@@ -31,11 +32,11 @@ test('uses enabled preset entries, latest input and cleaned numbered plot', () =
         { name: 'A', mes: '前情' }, { is_user: true, mes: '出发' },
         { mes: '<think>秘密</think>港口\n\n海雾' },
     ], 2, 0);
-    const text = buildMessages(config, story)[1].content;
+    const text = compilePrompt(config, story).messages[1].content;
     assert.match(text, /出发.*\[P1\] 港口\n\[P2\] 海雾/);
     assert.match(text, /red coat/);
     assert.doesNotMatch(text, /ignore|前情|秘密|\{\{/);
-    assert.throws(() => importPreset({ entries: [] }));
+    assert.throws(() => importPresets({ entries: [] }));
 });
 
 test('V5 Full Medium maps model and keeps independent positive and negative character layers', () => {

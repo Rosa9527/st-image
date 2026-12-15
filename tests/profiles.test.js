@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bindDNA, dnaTags, exampleDNA, originalFields, profileFields, extractionMessages, matchProfiles, parseDraft, profileData } from '../src/profiles.js';
-import { buildMessages, director } from '../src/prompt.js';
+import { entry } from '../src/presets.js';
+import { compilePrompt } from '../src/prompt.js';
 import { initSettings } from '../src/settings.js';
 import { storyContext } from '../src/story.js';
 import { queryQuota } from '../src/providers.js';
@@ -27,12 +28,12 @@ test('only current visible plot matches profiles, never history, player text, hi
     const config = { ...initSettings({}), profiles };
     const selected = matchProfiles(profiles, story.lines);
     assert.deepEqual(selected.map(p => p.name), ['林雾']);
-    const messages = buildMessages(config, story);
-    assert(messages[0].content.includes(director));
+    const { messages } = compilePrompt(config, story);
+    assert(messages[0].content.includes('你负责把本轮叙事'));
     assert.match(messages[1].content, /silver hair/);
     assert(!JSON.stringify(messages).includes('blue eyes'));
-    config.preset = '人物 {{角色启用列表}}\\n{{世界书触发}} {{正文}}';
-    const content = buildMessages(config, story)[1].content;
+    config.presets[0].entries = [entry({ content: '人物 {{角色启用列表}}\\n{{世界书触发}} {{正文}}' })];
+    const content = compilePrompt(config, story).messages[1].content;
     assert.equal(content.match(/silver hair/g).length, 1);
     assert(!content.includes('{{'));
 });
@@ -60,8 +61,8 @@ test('AI draft uses only selected sources, keeps the requested name and requires
 test('v0.2 customizations survive migration exactly once', () => {
     const store = { stImage: { version: 2, preset: '我的专属预设', model: 'chosen', enabled: true } };
     const next = initSettings(store);
-    assert.equal(next.version, 3);
-    assert.equal(next.preset, '我的专属预设');
+    assert.equal(next.version, 4);
+    assert.equal(next.presets[next.presetIndex].entries[0].content, '我的专属预设');
     assert.equal(next.model, 'chosen');
     assert.equal(next.enabled, true);
     next.profiles.push(mist);
@@ -128,7 +129,7 @@ test('mixed profiles bind to the correct character while keeping shot state sepa
     const fan = profileData('齐云', '', { tag: 'qi yun (sea fog)', traits: 'blue eyes' }, 'fan');
     const lines = [{ text: '齐云向阿雾挥手。' }];
     const matched = matchProfiles([original, fan], lines);
-    const [system, user] = buildMessages(initSettings({}), { lines }, matched);
+    const [system, user] = compilePrompt({ ...initSettings({}), profiles: [original, fan] }, { lines }).messages;
     assert(system.content.includes('distinct double eyelids'));
     assert(system.content.includes('character name (work title)'));
     assert(user.content.includes('"kind":"fan"'));

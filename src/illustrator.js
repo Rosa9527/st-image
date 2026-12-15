@@ -1,6 +1,6 @@
-import { extractionMessages, matchProfiles, parseDraft } from './profiles.js';
+import { extractionMessages, parseDraft } from './profiles.js';
 import { ask, draw, queryQuota, validateNovel } from './providers.js';
-import { buildMessages, parsePlan } from './prompt.js';
+import { compilePrompt, parsePlan } from './prompt.js';
 import { insertShots, marker, readShots, reply, storyContext, storyLines } from './story.js';
 import { createQueue } from './queue.js';
 
@@ -121,9 +121,9 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 const story = storyContext(chat, id, config.depth);
                 if (!story.lines.length) throw new Error('没有可分析的正文');
                 status('LLM 正在分析剧情', '…');
-                const profiles = matchProfiles(config.profiles ?? [], story.lines);
+                const { profiles, messages } = compilePrompt(config, story);
                 if (profiles.length) ui.log(name + ' · 命中角色 ' + profiles.map(p => p.name).join('、'));
-                const raw = await analyze(config, buildMessages(config, story, profiles), timeout(), getRequestHeaders);
+                const raw = await analyze(config, messages, timeout(), getRequestHeaders);
                 if (!current()) return;
                 ui.result(raw);
                 shots = parsePlan(raw, story.lines, config.count, profiles).map(s => ({ ...s, id: uuidv4() }));

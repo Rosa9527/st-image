@@ -205,3 +205,82 @@ dialog.sti-dialog {
 
 #st-image main > section:first-child { gap: 12px; }
 #st-image main > section:first-child .sti-quota { order: -1; }
+
+.sti-dialog .sti-presets, .sti-dialog .sti-rules, .sti-dialog .sti-preview,
+.sti-rule-modal form, .sti-rule-modal [data-conditions] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+}
+.sti-dialog .sti-rules { gap: 7px; }
+.sti-dialog .sti-presets [data-preview] { white-space: nowrap; }
+.sti-dialog .sti-presets .sti-actions button { padding: 5px 10px; font-size: 13px; }
+.sti-dialog .sti-tools { padding: 8px; background: #10181c; border-radius: 10px; }
+.sti-dialog [data-remove], .sti-dialog [data-drop], .sti-rule-modal [role=alert] { color: #ffbfb2; }
+.sti-dialog .sti-rule {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 10px;
+    background: #131d21;
+    border: 1px solid var(--sti-line);
+    padding-right: 11px;
+    border-radius: 11px;
+}
+.sti-dialog .sti-rule:hover { border-color: #659486; }
+.sti-dialog .sti-rule-open {
+    text-align: left;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 0;
+    background: transparent;
+}
+.sti-dialog .sti-rule:has(input:not(:checked)) .sti-rule-open { opacity: .52; }
+.sti-dialog .sti-rule-title { display: flex; align-items: center; gap: 9px; }
+.sti-dialog .sti-rule-open b, .sti-dialog .sti-rule-open small {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.sti-dialog .sti-rule-open small { margin-top: 4px; font-size: 12px; }
+.sti-dialog .sti-rule-open em {
+    background: #223d37; color: #a6e4c9; border-radius: 5px;
+    padding: 1px 6px; font-size: 11px; font-style: normal; white-space: nowrap;
+}
+.sti-dialog .sti-rule-open em[data-role=user] { color: #b4d5fe; background: #233748; }
+.sti-dialog .sti-rule-open em[data-role=assistant] { color: #e9d7ff; background: #392b46; }
+.sti-dialog .sti-move { display: flex; gap: 3px; }
+.sti-dialog .sti-move button { padding: 3px 7px; font-size: 17px; }
+.sti-dialog .sti-move button:disabled { opacity: .25; }
+.sti-dialog .sti-fixed label { padding: 10px 0; border-bottom: 1px solid var(--sti-line); }
+.sti-dialog .sti-fixed small { display: block; }
+.sti-dialog .sti-fixed input { flex: 0 0 auto; }
+.sti-dialog .sti-extras label { margin-top: 12px; }
+.sti-rule-modal form, .sti-dialog .sti-preview { padding: 18px; }
+.sti-rule-modal .sti-primary { margin-left: auto; }
+.sti-rule-modal [role=alert]:empty { display: none; }
+.sti-rule-modal details .sti-actions { margin-top: 8px; }
+.sti-dialog .sti-preview pre {
+    font: 13px/1.7 system-ui, sans-serif;
+    background: #10181c; color: var(--sti-ink);
+    border-radius: 10px; margin: 0; padding: 12px;
+}
+@media (max-width: 520px) {
+    .sti-dialog .sti-rule { gap: 6px; padding-right: 7px; }
+    .sti-dialog .sti-rule-open { padding: 9px 7px; }
+    .sti-dialog .sti-rule-title { gap: 5px; }
+    .sti-dialog .sti-move button { padding: 4px 6px; }
+}
+.sti-dialog [data-manage]::after { content: ' ▾'; }
+.sti-dialog [data-manage][aria-expanded=true]::after { content: ' ▴'; }
+.sti-dialog .sti-presets select, .sti-rule-modal select {
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, #a6b4b4 50%), linear-gradient(135deg, #a6b4b4 50%, transparent 50%);
+    background-position: right 15px center, right 10px center;
+    background-repeat: no-repeat;
+    background-size: 5px 5px;
+    padding-right: 25px;
+    text-overflow: ellipsis;
+}
+.sti-dialog .sti-preview details { overflow-wrap: anywhere; }
