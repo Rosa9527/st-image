@@ -1,0 +1,54 @@
+// Keep the lock until the entire turn (including local saves) settles. Stopping a
+// running request discards its result but waits for the provider to finish.
+export function createQueue(report, locks = globalThis.navigator?.locks) {
+    const pending = [];
+    let active = null;
+    let paused = false;
+    const update = () => report({ active, pending, paused });
+    async function drain() {
+        if (active || paused || !pending.length) return;
+        const job = active = pending.shift();
+        update();
+        const execute = async () => {
+            if (job.stopped) return;
+            await job.run(job, (status, progress = '') => {
+                if (job.stopped) return;
+                Object.assign(job, { status, progress });
+                update();
+            });
+        };
+        try {
+            if (locks) await locks.request('st-image:turn', execute);
+            else await execute();
+        } catch (error) {
+            paused = true;
+            job.error(error);
+        } finally {
+            active = null;
+            update();
+            void drain();
+        }
+    }
+    return {
+        add(job) {
+            if ([active, ...pending].some(item => item && item.key === job.key)) return false;
+            pending.push({ ...job, status: '等待执行', stopped: false });
+            update();
+            void drain();
+            return true;
+        },
+        cancel(all = false) {
+            if (all) pending.length = 0;
+            if (active) {
+                active.stopped = true;
+                active.status = '已停止，等待当前请求返回';
+            }
+            update();
+        },
+        resume() {
+            paused = false;
+            update();
+            void drain();
+        },
+    };
+}

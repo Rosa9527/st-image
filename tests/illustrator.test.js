@@ -1,105 +1,130 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createQueue } from '../src/queue.js';
 import { createIllustrator } from '../src/illustrator.js';
 import { initSettings } from '../src/settings.js';
+import { storyLines, insertShots, readShots, hidePrompts, preview } from '../src/story.js';
+
+const plot = '<think>不画</think>\n\n海浪\n\n\n<!--annotation-->\n灯塔';
+const shots = [0, 1].map(index => ({
+    index, id: crypto.randomUUID(), scene: 'scene ' + index, title: '镜头', characters: [],
+}));
+const marked = insertShots(plot, storyLines(plot), shots);
+
+test('offsets retain original markup, restore exact text and hide prompts before Markdown', () => {
+    assert.deepEqual(storyLines(plot).map(l => l.text), ['海浪', '灯塔']);
+    assert(marked.indexOf('scene 0') < marked.indexOf('灯塔'));
+    assert(marked.indexOf('灯塔') < marked.indexOf('scene 1'));
+    assert.deepEqual(readShots(marked).map(s => s.id), shots.map(s => s.id));
+    const context = [{ mes: marked }];
+    hidePrompts(context);
+    assert.equal(context[0].mes, plot);
+    assert(!preview(marked).includes('scene'));
+});
+
+test('literal markup, backticks and macros round-trip without creating live tags', () => {
+    const scene = '<tag> ` code {{user}} & "quoted"';
+    const text = insertShots(plot, storyLines(plot), [{ ...shots[0], scene }]);
+    assert(!text.includes('{{user}}') && !text.includes('<tag>'));
+    assert.equal(readShots(text)[0].scene, scene);
+});
 
 function setup(overrides = {}) {
-    const message = { mes: '海边的清晨', swipe_id: 0, swipe_info: [{}], extra: {} };
-    const chat = [message, { mes: '渔船靠岸。' }];
     const calls = [];
+    const message = { mes: marked, swipe_id: 0, swipe_info: [{}], swipes: [marked] };
     const context = {
-        chatId: 'harbor', chat, ensureMessageMediaIsArray() {},
-        updateMessageBlock(id) { calls.push('render ' + id); },
+        chatId: 'one', chat: [message],
+        updateMessageBlock() { calls.push('render'); },
         async saveChat() { calls.push('save'); },
     };
-    const settings = initSettings({});
-    settings.enabled = true;
+    const settings = { ...initSettings({}), interval: 0, enabled: true };
+    let finish;
+    const done = new Promise(resolve => finish = resolve);
     const worker = createIllustrator({
-        settings, getContext: () => context,
-        generate: async () => { calls.push('generate'); return 'data'; },
-        upload: async () => { calls.push('upload'); return '/local.png'; },
-        report: (text, failed) => { if (failed) calls.push(text); },
+        settings, getContext: () => context, render() {},
+        generate: async (_, shot) => { calls.push(shot.scene); return { seed: 1 }; },
+        upload: async () => { calls.push('upload'); return '/user/images/st-image/one.png'; },
+        ui: {
+            queue(s) { if (!s.active && !s.pending.length) finish(); },
+            log(text, failed) { if (failed) calls.push(text); },
+        },
         ...overrides,
     });
-    return { ...worker, settings, message, context, calls };
+    return { ...worker, done, calls, message, context };
 }
 
-test('a duplicate event triggers one request and persists the attachment on the active swipe', async () => {
-    const { enqueue, message, calls } = setup();
-    const done = enqueue(0);
+test('save each image before generating another, keep the active swipe, ignore duplicate auto events', async () => {
+    const { enqueue, done, calls, message } = setup();
+    enqueue(0);
+    enqueue(0, { auto: true });
+    await done;
+    assert.deepEqual(calls, ['scene 0', 'upload', 'render', 'save', 'scene 1', 'upload', 'render', 'save']);
+    assert.equal(message.swipes[0], message.mes);
+    assert.deepEqual(message.swipe_info[0].extra, message.extra);
+    assert.equal(Object.keys(message.extra.stImage).length, 2);
+});
+
+test('continue only missing shots', async () => {
+    const { enqueue, done, calls, message } = setup();
+    message.extra = { stImage: { [shots[0].id]: { path: 'existing.png' } } };
     enqueue(0);
     await done;
-    await enqueue(0);
-    assert.deepEqual(calls, ['generate', 'upload', 'render 0', 'save']);
-    assert.equal(message.mes, '海边的清晨');
-    assert.deepEqual(message.extra.media, [{ type: 'image', url: '/local.png' }]);
-    assert.deepEqual(message.swipe_info[0].extra, message.extra);
+    assert.deepEqual(calls, ['scene 1', 'upload', 'render', 'save']);
 });
 
-test('skip user, system, empty, illustrated and disabled replies, allow manual generation', async () => {
-    const { context, settings, enqueue, calls } = setup();
-    for (const flags of [{ is_user: true }, { is_system: true }, { mes: ' ' }, { extra: { image: 'old' } }]) {
-        context.chat[0] = { mes: 'reply', ...flags };
-        await enqueue(0);
-    }
-    settings.enabled = false;
-    await enqueue(1);
-    assert.deepEqual(calls, []);
-    await enqueue(1, true);
-    assert.equal(calls[0], 'generate');
-});
-
-test('discard results after a chat change, edit, swipe or deletion', async () => {
+test('discard late images on switch, edit, swipe, removal or cancellation', async () => {
     for (const mutate of [
-        ctx => { ctx.chatId = 'other'; },
-        ctx => { ctx.chat[0].mes = 'edited'; },
-        ctx => { ctx.chat[0].swipe_id = 1; },
-        ctx => { ctx.chat.shift(); },
+        worker => { worker.context.chatId = 'two'; },
+        worker => { worker.message.mes = 'edited'; },
+        worker => { worker.message.swipe_id++; },
+        worker => { worker.context.chat.pop(); },
+        worker => worker.cancel(true),
     ]) {
-        const { enqueue, context, calls } = setup();
-        const done = enqueue(0);
-        mutate(context);
-        await done;
-        assert.deepEqual(calls, ['generate']);
+        let finish, start;
+        const started = new Promise(resolve => start = resolve);
+        const worker = setup({ generate: async () => new Promise(resolve => { finish = resolve; start(); }) });
+        worker.enqueue(0);
+        await started;
+        mutate(worker);
+        finish({ seed: 1 });
+        await worker.done;
+        assert.deepEqual(worker.calls, []);
     }
 });
 
-test('recheck the target after uploading', async () => {
-    const { enqueue, message, calls } = setup({
-        upload: async () => { message.swipe_id++; return '/local.png'; },
-    });
-    await enqueue(0);
-    assert.deepEqual(calls, ['generate']);
-    assert.equal(message.extra.media, undefined);
+test('late uploads are not committed to another swipe', async () => {
+    const { enqueue, message, done, calls } = setup({ upload: async () => { message.swipe_id++; return '/one.png'; } });
+    enqueue(0);
+    await done;
+    assert.deepEqual(calls, ['scene 0']);
 });
 
-test('cancel interrupts in-flight work and drops pending jobs', async () => {
-    let signal;
-    const { enqueue, cancel, calls } = setup({
-        generate: async (_settings, _prompt, s) => { signal = s; },
-    });
-    const done = enqueue(0);
-    enqueue(1);
-    cancel();
+test('new turns and redraws share a single queue that pauses after an error', async () => {
+    let active = 0, peak = 0, paused, finish;
+    const waiting = new Promise(resolve => paused = resolve);
+    const done = new Promise(resolve => finish = resolve);
+    const order = [];
+    const queue = createQueue(s => {
+        if (s.paused) paused();
+        if (!s.active && !s.pending.length) finish();
+    }, null);
+    function add(key) {
+        return queue.add({ key, error: e => order.push(e.message), run: async () => {
+            peak = Math.max(peak, ++active);
+            order.push(key);
+            await new Promise(resolve => setTimeout(resolve, 5));
+            active--;
+            if (key === 'a') throw new Error('429');
+        } });
+    }
+    add('a');
+    assert.equal(add('a'), false);
+    add('b');
+    add('c');
+    await waiting;
+    assert.deepEqual(order, ['a', '429']);
+    queue.resume();
     await done;
-    assert.equal(signal.aborted, true);
-    assert.deepEqual(calls, []);
-});
-
-test('the queue recovers from provider errors and supports manual retry', async () => {
-    let first = true;
-    const { enqueue, calls } = setup({
-        generate: async () => {
-            if (first) {
-                first = false;
-                throw new Error('offline');
-            }
-            return 'ok';
-        },
-    });
-    const done = enqueue(0);
-    enqueue(1);
-    await done;
-    await enqueue(0, true);
-    assert.deepEqual(calls, ['offline', 'upload', 'render 1', 'save', 'upload', 'render 0', 'save']);
+    assert.deepEqual(order, ['a', '429', 'b', 'c']);
+    assert.equal(peak, 1);
 });

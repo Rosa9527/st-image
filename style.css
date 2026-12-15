@@ -1,27 +1,152 @@
-#st-image .sti-fields {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.55em;
-    padding: 0.6em 0.25em;
+#sti-fab {
+    position: fixed;
+    z-index: 3050;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 1px solid #ffffff66;
+    background: linear-gradient(140deg, #c4f7db, #73c5ba);
+    box-shadow: 0 3px 18px #00191055, inset 0 1px #fff9;
+    color: #143932;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    font-size: 21px;
 }
-#st-image .text_pole {
-    width: 100%;
-    margin: 0.25em 0 0;
+#sti-fab span:not(:empty) {
+    position: absolute;
+    right: -4px;
+    bottom: -3px;
+    padding: 2px 6px;
+    font: 600 12px/1.25 system-ui;
+    border-radius: 12px;
+    background: #34232a;
+    color: #ffceb6;
 }
-#st-image .sti-actions {
+#sti-fab.busy span { background: #153c38; color: #abf2d7; }
+
+dialog.sti-dialog {
+    color-scheme: dark;
+    --sti-ink: #e9edeb;
+    --sti-mute: #a6b4b4;
+    --sti-mint: #9de2c7;
+    --sti-line: #344245;
+    font: 14px/1.55 system-ui, sans-serif;
+    text-shadow: none;
+    text-align: left;
+    width: min(600px, 96vw);
+    max-width: none;
+    max-height: 92dvh;
+    margin: auto;
+    padding: 0;
+    background: #192125;
+    color: var(--sti-ink);
+    border: 1px solid #47565b;
+    border-radius: 18px;
+    box-shadow: 0 16px 80px #0007;
+    overflow: hidden;
+}
+.sti-dialog[open] { display: flex; flex-direction: column; }
+.sti-dialog::backdrop { background: #060e13a8; }
+.sti-dialog header, .sti-dialog footer, .sti-dialog .sti-actions {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.5em;
+    align-items: center;
+    gap: 12px;
 }
-#st-image .menu_button {
-    width: auto;
+.sti-dialog header, .sti-dialog footer { padding: 12px 22px; background: #141c20; }
+.sti-dialog header b { font-size: 20px; letter-spacing: -0.6px; color: var(--sti-mint); }
+.sti-dialog header span, .sti-dialog small { color: var(--sti-mute); font-size: 13px; }
+.sti-dialog footer { font-size: 13px; border-top: 1px solid var(--sti-line); }
+.sti-dialog [role=status] { overflow-wrap: anywhere; max-height: 4.6em; overflow-y: auto; }
+.sti-dialog button, .sti-frame button {
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+    border-radius: 9px;
+    border: 1px solid var(--sti-line, #80909080);
+    padding: 8px 14px;
+    background: #ffffff07;
+    transition: background .15s;
+}
+.sti-dialog button:hover, .sti-frame button:hover { background: #ffffff15; }
+.sti-dialog header button, .sti-dialog footer button {
+    margin-left: auto;
+    background: transparent;
+    border: none;
+    padding: 0 6px;
+    font-size: 24px;
+    color: var(--sti-mute);
+    white-space: nowrap;
+}
+.sti-dialog footer button { color: var(--sti-mint); font-size: 14px; }
+.sti-dialog nav { display: grid; grid-template-columns: repeat(6, 1fr); padding: 6px 10px; border-bottom: 1px solid var(--sti-line); }
+.sti-dialog nav button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 0;
+    border: 0;
+    font-size: 13px;
+    background: transparent;
+    color: var(--sti-mute);
+}
+.sti-dialog nav button[aria-pressed=true] { color: var(--sti-mint); background: #92ffce12; }
+.sti-dialog main { overflow: auto; overscroll-behavior: contain; min-height: 0; }
+#st-image main { height: min(490px, 62dvh); }
+.sti-dialog section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 20px 24px; }
+.sti-dialog [hidden] { display: none !important; }
+.sti-dialog label { display: grid; gap: 6px; min-width: 0; color: #cbd7d6; }
+.sti-dialog .sti-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.sti-dialog .sti-toggle { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+.sti-dialog input:not([type=checkbox]), .sti-dialog textarea, .sti-dialog select {
+    box-sizing: border-box;
+    border: 1px solid var(--sti-line);
+    border-radius: 9px;
+    background: #10181c;
+    padding: 8px 10px;
     margin: 0;
+    font: inherit;
+    color: var(--sti-ink);
+    width: 100%;
+    min-width: 0;
+    resize: vertical;
 }
-#st-image small {
-    line-height: 1.5;
-    overflow-wrap: anywhere;
-    opacity: 0.85;
+.sti-dialog :focus-visible { outline: 1px solid var(--sti-mint); outline-offset: 1px; }
+.sti-dialog input[type=checkbox] {
+    appearance: none;
+    margin: 0;
+    width: 38px;
+    height: 22px;
+    border: 0;
+    border-radius: 22px;
+    cursor: pointer;
+    background: radial-gradient(circle at 11px 11px, #d6dedc 7px, transparent 8px) #4b575b;
 }
-#st-image [hidden], #st-image [role="status"]:empty {
-    display: none;
+.sti-dialog input[type=checkbox]:checked { background: radial-gradient(circle at 27px 11px, #163734 7px, transparent 8px) var(--sti-mint); }
+.sti-dialog input[type=checkbox]::before { display: none; }
+.sti-dialog .sti-primary { background: var(--sti-mint); color: #102b24; font-weight: 650; padding: 10px; }
+.sti-dialog .sti-primary:hover { background: #b8f2da; }
+.sti-dialog .sti-actions { flex-wrap: wrap; gap: 8px; }
+.sti-dialog pre, .sti-dialog [data-tasks], .sti-dialog [data-log] { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sti-dialog [data-log] div { padding: 7px 0; border-bottom: 1px solid var(--sti-line); }
+.sti-dialog summary { cursor: pointer; color: var(--sti-mint); }
+.mes_text .sti-frame {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin: 12px auto;
+    max-width: 540px;
+    font-size: .88em;
+}
+.sti-frame a { width: 100%; }
+.mes_text .sti-frame img { display: block; margin: auto; width: auto; max-width: 100%; max-height: 75dvh; border-radius: 12px; }
+.sti-frame button { margin-left: auto; padding: 5px 10px; }
+@media (max-width: 520px) {
+    .sti-dialog section { padding: 14px; gap: 12px; }
+    .sti-dialog nav { padding: 5px; }
+    .sti-dialog nav button { font-size: 11px; }
+    .sti-dialog header, .sti-dialog footer { padding: 9px 14px; }
+    .sti-dialog .sti-actions button { padding: 7px; }
 }

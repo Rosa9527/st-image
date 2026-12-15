@@ -1,114 +1,117 @@
-import { isReply, makePrompt } from './prompt.js';
+import { ask, draw, validateNovel } from './providers.js';
+import { buildMessages, parsePlan } from './prompt.js';
+import { insertShots, marker, readShots, reply, storyContext, storyLines } from './story.js';
+import { createQueue } from './queue.js';
 
-function hasImage(message) {
-    const extra = message.extra;
-    return extra?.media?.some(item => item.type === 'image')
-        || (Object.prototype.propertyIsEnumerable.call(extra ?? {}, 'image') && extra.image);
-}
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const timeout = () => AbortSignal.timeout(300000);
+const testAnswer = [{ role: 'user', content: 'Reply with OK.' }];
 
-function attach(context, id, path) {
-    const message = context.chat[id];
-    const extra = message.extra ??= {};
-    extra.inline_image = true;
-    if (context.ensureMessageMediaIsArray) {
-        context.ensureMessageMediaIsArray(message);
-        extra.media ??= [];
-        extra.media.push({ type: 'image', url: path });
-        extra.media_index = extra.media.length - 1;
-    } else {
-        extra.image = path;
+export function createIllustrator({ getContext, settings, upload, ui, render, generate = draw, analyze = ask }) {
+    const queue = createQueue(ui.queue);
+    let nextAllowed = 0;
+    function error(e) {
+        const message = e.name === 'TimeoutError' ? '请求超时，请核实服务端状态后继续'
+            : e.message === 'Failed to fetch' ? '连接失败，请检查接口地址和跨域设置' : e.message;
+        ui.log('任务暂停 · ' + message, true);
     }
-    const swipe = message.swipe_info?.[message.swipe_id];
-    if (swipe) swipe.extra = structuredClone(extra);
-    context.updateMessageBlock(id, message, { rerenderMessage: false });
-}
-
-// One worker per tab. Re-check the original reply across both network boundaries.
-export function createIllustrator({ getContext, settings, generate, upload, report }) {
-    const queue = new Set();
-    let running = false;
-
-    function sameReply(job) {
-        const context = getContext();
-        const { message, id, text, swipe, chatId } = job;
-        return context.chatId === chatId && context.chat[id] === message
-            && message.mes === text && (message.swipe_id ?? 0) === swipe;
+    function test() {
+        const config = structuredClone(settings);
+        queue.add({ key: 'test', name: '测试 LLM', error, async run(job, status) {
+            status('连接测试中');
+            await analyze({ ...config, tokens: 128 }, testAnswer, timeout(), getContext().getRequestHeaders);
+            if (!job.stopped) ui.log('LLM 连接成功');
+        } });
     }
 
-    function current(job) {
-        if (job.controller.signal.aborted) return false;
-        if (sameReply(job) && !hasImage(job.message)) return true;
-        report('回复已变化，已跳过本次配图');
-        return false;
-    }
-
-    async function run(job) {
-        if (!current(job)) return;
-        report('正在为第 ' + job.id + ' 楼绘制插图…');
-        const signal = job.controller.signal;
-        const timer = setTimeout(() => job.controller.abort('timeout'), 180000);
-        try {
-            const image = await generate(job.options, job.prompt, signal);
-            clearTimeout(timer);
-            if (!current(job)) return;
-            const path = await upload(image);
-            if (!current(job)) return;
-            const context = getContext();
-            attach(context, job.id, path);
-            await context.saveChat();
-            if (!signal.aborted && sameReply(job)) report('插图已添加到第 ' + job.id + ' 楼');
-        } catch (error) {
-            if (!sameReply(job)) return;
-            if (signal.reason === 'timeout') report('生图超时，请重试', true);
-            else if (!signal.aborted) report(error.message, true);
-        } finally {
-            clearTimeout(timer);
-        }
-    }
-
-    async function drain() {
-        if (running) return;
-        running = true;
-        try {
-            for (const job of queue) {
-                try {
-                    await run(job);
-                } finally {
-                    queue.delete(job);
-                }
-            }
-        } finally {
-            running = false;
-        }
-    }
-
-    function enqueue(id, manual = false) {
-        if (!manual && !settings.enabled) return;
-        const { chatId, chat } = getContext();
+    function enqueue(id, { auto = false, edit } = {}) {
+        const { chatId, chat, getRequestHeaders, uuidv4 } = getContext();
         const message = chat[id];
-        const skip = reason => { if (manual) report(reason, true); };
-        if (!chatId || !isReply(message)) return skip('请先打开有角色回复的聊天');
-        if (hasImage(message)) return skip('这条回复已有图片');
-        const prompt = makePrompt(message, settings);
-        if (!prompt) return skip('未找到可用的剧情或 [prompt] 标记');
-        const swipe = message.swipe_id ?? 0;
-        for (const job of queue) {
-            if (job.message === message && job.swipe === swipe && job.text === message.mes) {
-                return skip('这条回复正在配图');
-            }
+        const skip = text => { if (!auto) ui.log(text, true); };
+        if (!chatId || !reply(message)) return skip('请先打开含角色回复的聊天');
+        if (message.extra?.display_text && message.extra.display_text !== message.mes) {
+            return skip('请切回原文后再配图，当前显示的是替代文本');
         }
-        queue.add({
-            id, chatId, message, swipe, text: message.mes, prompt,
-            options: structuredClone(settings), controller: new AbortController(),
-        });
-        return drain();
-    }
+        const config = structuredClone(settings);
+        const swipe = message.swipe_id ?? 0;
+        let text = message.mes;
+        if (auto && (!config.enabled || text.includes('`STIMG:') ||
+            storyLines(text).map(l => l.text).join('').length < config.minimum)) return;
+        const key = JSON.stringify([chatId, id, swipe, edit?.id || 'turn', text]);
+        const name = `第 ${id} 楼 · ${edit ? '重绘单张' : '剧情配图'}`;
+        const accepted = queue.add({ key, name, error, run: async (job, status) => {
+            const current = () => {
+                if (job.stopped) return false;
+                const now = getContext();
+                if (now.chatId === chatId && now.chat[id] === message && message.mes === text
+                    && (message.swipe_id ?? 0) === swipe) return true;
+                ui.log(name + ' · 原回复已变化，停止写入');
+                return false;
+            };
+            if (!current()) return;
+            const publish = async (nextText, picture) => {
+                const extra = message.extra ??= {};
+                if (extra.display_text === text) extra.display_text = nextText;
+                text = message.mes = nextText;
+                if (picture) {
+                    extra.stImage ??= {};
+                    extra.stImage[picture.id] = { path: picture.path, seed: picture.seed };
+                }
+                if (Array.isArray(message.swipes)) message.swipes[swipe] = text;
+                const info = message.swipe_info?.[swipe];
+                if (info) info.extra = structuredClone(extra);
+                getContext().updateMessageBlock(id, message);
+                render(id);
+                await getContext().saveChat();
+            };
 
-    function cancel() {
-        for (const job of queue) job.controller.abort();
-        queue.clear();
-        report('');
-    }
+            let shots = readShots(text);
+            if (edit) {
+                if (!shots.some(s => s.raw === edit.raw)) throw new Error('该插画已经变化，请重新打开编辑器');
+                shots = [edit];
+            } else if (!shots.length) {
+                if (config.autoDraw) validateNovel(config);
+                const story = storyContext(chat, id, config.depth);
+                if (!story.lines.length) throw new Error('没有可分析的正文');
+                status('LLM 正在分析剧情', '…');
+                const raw = await analyze(config, buildMessages(config, story), timeout(), getRequestHeaders);
+                if (!current()) return;
+                ui.result(raw);
+                shots = parsePlan(raw, story.lines, config.count).map(s => ({ ...s, id: uuidv4() }));
+                await publish(insertShots(text, story.lines, shots));
+                ui.log(name + ' · 已插入 ' + shots.length + ' 个分镜');
+                if (!config.autoDraw) return;
+            } else {
+                shots = shots.filter(s => !message.extra?.stImage?.[s.id]?.path);
+                if (!shots.length) return ui.log('本楼插画已完成，点击图片下方的编辑按钮可重绘');
+            }
 
-    return { enqueue, cancel };
+            for (const [i, shot] of shots.entries()) {
+                if (!current()) return;
+                const progress = `${i + 1}/${shots.length}`;
+                const delay = nextAllowed - Date.now();
+                if (delay > 0) {
+                    status('等待生图间隔', progress);
+                    await wait(delay);
+                }
+                if (!current()) return;
+                status('NovelAI 正在绘制', progress);
+                let image;
+                try {
+                    image = await generate(config, shot, timeout());
+                } finally {
+                    nextAllowed = Date.now() + config.interval * 1000;
+                }
+                if (!current()) return;
+                status('正在保存插画', progress);
+                const path = await upload(image);
+                if (!current()) return;
+                const next = edit ? text.replace(edit.raw, () => marker(edit)) : text;
+                await publish(next, { path, seed: image.seed, id: shot.id });
+                ui.log(`${name} · ${progress} 已保存`);
+            }
+        } });
+        if (!accepted) skip('该任务已在队列中');
+    }
+    return { enqueue, test, cancel: queue.cancel, resume: queue.resume };
 }
