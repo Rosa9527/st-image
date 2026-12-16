@@ -1,3 +1,4 @@
+import { toast } from './toast.js';
 import { dnaTags, exampleDNA, fanFields, originalFields, profileData, profileFields } from './profiles.js';
 
 const labels = { identity: '身份与肤色', face: '脸型与五官', eyes: '眼睛与眉毛', nose: '鼻型与鼻梁', hair: '发色与发型' };
@@ -172,6 +173,7 @@ export function mountProfiles(panel, settings, actions, log) {
         settings.profiles.splice(settings.profiles.indexOf(editing), 1);
         actions.save();
         showList();
+        toast('已删除角色档案 · ' + editing.name, 'success');
     };
     $('save').onclick = () => {
         try {
@@ -183,7 +185,9 @@ export function mountProfiles(panel, settings, actions, log) {
             else settings.profiles.push({ ...data, enabled: true });
             actions.save();
             showList();
-            log('已保存角色 · ' + data.name);
+            const note = (editing ? '已更新角色档案 · ' : '已创建角色档案 · ') + data.name;
+            log(note);
+            toast(note, 'success');
         } catch (e) {
             $('notice').textContent = e.message;
             $('notice').scrollIntoView({ block: 'nearest' });
@@ -279,6 +283,7 @@ export function mountProfiles(panel, settings, actions, log) {
             for (const [key, value] of Object.entries(data.dna)) $(key).value = value;
             $('source').open = false;
             $('notice').textContent = '已提取草稿，请检查关键词与 DNA 后保存';
+            toast('角色 DNA 草稿已生成，请检查后保存', 'success');
         });
         if (!accepted) {
             setBusy(false);

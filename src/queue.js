@@ -4,7 +4,7 @@ export function createQueue(report, locks = globalThis.navigator?.locks) {
     const pending = [];
     let active = null;
     let paused = false;
-    const update = () => report({ active, pending, paused });
+    const update = waiting => report({ active, pending, paused, waiting });
     function cancelMatching(matches) {
         for (let i = pending.length - 1; i >= 0; i--) {
             if (matches(pending[i])) pending.splice(i, 1)[0].cancel?.();
@@ -44,7 +44,7 @@ export function createQueue(report, locks = globalThis.navigator?.locks) {
         add(job) {
             if ([active, ...pending].some(item => item && !item.stopped && item.key === job.key)) return false;
             pending.push({ ...job, status: '等待执行', stopped: false });
-            update();
+            update(active || paused ? job : null);
             void drain();
             return true;
         },

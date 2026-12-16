@@ -1,3 +1,4 @@
+import { clearProgress, showDialog, toast } from './toast.js';
 import { mountFilters, filterPanel } from './filter-ui.js';
 import { mountProfiles, profilePanel } from './profile-ui.js';
 import { mountQuota, quotaPanel } from './quota.js';
@@ -142,11 +143,12 @@ function mountModels(panel, actions) {
         const ticket = version;
         button.disabled = true;
         hint.textContent = '等待拉取模型列表…';
-        const accepted = actions.models((names, error) => {
+        const accepted = actions.models((names, error, cancelled) => {
             button.disabled = false;
             if (ticket !== version) return;
             if (!names) {
                 hint.textContent = error;
+                if (!cancelled) toast(error, 'error');
                 return;
             }
             select.replaceChildren(new Option('选择模型 · ' + names.length + ' 个', ''),
@@ -154,6 +156,7 @@ function mountModels(panel, actions) {
             if (names.includes(model.value)) select.value = model.value;
             select.hidden = false;
             hint.textContent = '';
+            toast('已拉取 ' + names.length + ' 个模型', 'success');
         });
         if (!accepted) {
             button.disabled = false;
@@ -261,7 +264,7 @@ export function mountSettings(settings, actions) {
     for (const btn of panel.querySelectorAll('[data-tab]')) btn.onclick = () => tab(Number(btn.dataset.tab));
     tab(0);
     initFab(fab, settings, actions.save);
-    fab.onclick = () => panel.showModal();
+    fab.onclick = () => showDialog(panel);
     const launcher = document.createElement('button');
     launcher.className = 'menu_button menu_button_icon';
     launcher.style.width = '100%';
@@ -289,8 +292,14 @@ export function mountSettings(settings, actions) {
     bind('tasks', () => tab(sections.findIndex(([label]) => label === '任务')));
     bind('manual', actions.manual);
     bind('test', actions.test);
-    bind('stop', () => { actions.cancel(false); log('已请求停止当前任务'); });
-    bind('cancel', () => { actions.cancel(true); log('已停止全部任务'); });
+    function stop(all) {
+        actions.cancel(all);
+        const note = all ? '已停止全部任务' : '已请求停止当前任务';
+        log(note);
+        toast(note);
+    }
+    bind('stop', () => stop(false));
+    bind('cancel', () => stop(true));
     bind('resume', actions.resume);
     mountPresets(panel, settings, actions, log);
     let last = '就绪';
@@ -301,10 +310,19 @@ export function mountSettings(settings, actions) {
         $('[data-log]').prepend(row);
         if ($('[data-log]').childElementCount > 60) $('[data-log]').lastChild.remove();
         status.textContent = last = text;
-        if (failed) globalThis.toastr?.error(text, 'ST Image', { escapeHtml: true });
+        if (failed) toast(text, 'error');
     }
-    function queue({ active, pending, paused }) {
-        if (pausedState && !paused) last = '队列已恢复';
+    function queue({ active, pending, paused, waiting }) {
+        if (waiting && !waiting.auto) {
+            toast(waiting.name + (paused ? ' · 已排队，请到任务页恢复队列' : ' · 已加入队列'));
+        }
+        if (!active || active.stopped || paused) clearProgress();
+        if (pausedState && !paused) {
+            last = '队列已恢复';
+            toast(last);
+        }
+        $('[data-act=stop]').disabled = !active || active.stopped;
+        $('[data-act=cancel]').disabled = (!active || active.stopped) && !pending.length;
         pausedState = paused;
         $('[data-act=resume]').hidden = !paused;
         const progress = active?.progress || '';
@@ -316,7 +334,8 @@ export function mountSettings(settings, actions) {
         const list = [active, ...pending].filter(Boolean).map(job => job.name + ' · ' + job.status);
         $('[data-tasks]').textContent = list.join('\n') || '暂无等待任务';
     }
-    return { queue, log, edit, quota, result: text => { $('[data-raw]').textContent = text; } };
+    queue({ active: null, pending: [], paused: false });
+    return { queue, log, toast, edit, quota, result: text => { $('[data-raw]').textContent = text; } };
 }
 
 function edit(shot, saved, submit) {
@@ -343,5 +362,5 @@ function edit(shot, saved, submit) {
     };
     panel.onclose = () => panel.remove();
     document.body.append(panel);
-    panel.showModal();
+    showDialog(panel);
 }

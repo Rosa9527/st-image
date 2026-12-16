@@ -349,3 +349,45 @@ dialog.sti-dialog {
     margin: 0; padding: 12px; background: #10181c;
     border-radius: 10px; font: inherit; max-height: 250px; overflow-y: auto;
 }
+
+.sti-toasts {
+    position: fixed;
+    inset: max(12px, env(safe-area-inset-top)) 0 auto;
+    z-index: 3070;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    pointer-events: none;
+    font: 500 14px/1.45 system-ui, sans-serif;
+    text-shadow: none;
+}
+.sti-toasts > div {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: fit-content;
+    max-width: min(430px, 92vw);
+    box-sizing: border-box;
+    padding: 10px 15px;
+    background: #182327f7;
+    color: #f0f6f5;
+    border: 1px solid #536668;
+    border-radius: 13px;
+    box-shadow: 0 4px 18px #00141055;
+}
+.sti-toasts span {
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+}
+.sti-toasts i { color: #a7d6fe; }
+.sti-toasts [data-kind=success] i { color: #9de2c7; }
+.sti-toasts [data-kind=error] i { color: #ffad9e; }
+@media (prefers-reduced-motion: no-preference) {
+    .sti-toasts > div { animation: sti-toast-in .16s ease-out; }
+}
+@keyframes sti-toast-in {
+    from { opacity: 0; transform: translateY(-6px); }
+}

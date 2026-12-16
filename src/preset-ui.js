@@ -1,3 +1,4 @@
+import { showDialog, toast } from './toast.js';
 import { builtinPreset, compilePrompt } from './prompt.js';
 import { entry, exportPreset, fixed, importPresets, preset, roles, uniqueName } from './presets.js';
 import { reply, prepareStory } from './story.js';
@@ -35,7 +36,7 @@ function modal(title, content) {
     box.querySelector('button').onclick = () => box.close();
     document.body.append(box);
     box.onclose = () => box.remove();
-    box.showModal();
+    showDialog(box);
     return box;
 }
 
@@ -290,7 +291,9 @@ export function mountPresets(panel, settings, actions, log) {
             const source = file.files[0];
             const items = importPresets(JSON.parse(await source.text()), source.name.replace(/\.json$/i, ''));
             add(items);
-            log('已新增 ' + items.length + ' 套分镜预设');
+            const note = '已新增 ' + items.length + ' 套分镜预设';
+            log(note);
+            toast(note, 'success');
         } catch (e) { log(e.message, true); }
         finally { file.value = ''; }
     };

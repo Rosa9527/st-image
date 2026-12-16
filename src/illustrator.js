@@ -11,6 +11,11 @@ const testAnswer = [{ role: 'user', content: 'Reply with OK.' }];
 export function createIllustrator({ getContext, settings, upload, ui, render, generate = draw, analyze = ask, query = queryQuota }) {
     const queue = createQueue(ui.queue);
     let nextAllowed = 0;
+    const notify = ui.toast ?? (() => {});
+    function success(text) {
+        ui.log(text);
+        notify(text, 'success');
+    }
     function error(e) {
         const message = e.name === 'TimeoutError' ? '请求超时，请核实服务端状态后继续'
             : e.message === 'Failed to fetch' ? '连接失败，请检查接口地址和跨域设置' : e.message;
@@ -20,20 +25,25 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
         const config = structuredClone(settings);
         queue.add({ key: 'test', name: '测试 LLM', error, async run(job, status) {
             status('连接测试中');
+            notify('正在测试 LLM 连接', 'progress');
             await analyze({ ...config, tokens: 128 }, testAnswer, timeout(), getContext().getRequestHeaders);
-            if (!job.stopped) ui.log('LLM 连接成功');
+            if (!job.stopped) success('LLM 连接成功');
         } });
     }
 
-    async function refresh(config, job) {
+    async function refresh(config, job, manual = false) {
         const applicable = () => !job.stopped && config.naiKey === settings.naiKey && config.naiUrl === settings.naiUrl;
         if (!applicable()) return;
         ui.quota('正在查询…');
         try {
             const data = await query(config, AbortSignal.timeout(12000));
-            if (applicable()) ui.quota(data);
+            if (!applicable()) return;
+            ui.quota(data);
+            if (manual) notify(data.percent == null ? '已更新 NovelAI 订阅信息' : 'NovelAI V5 剩余额度 ' + data.percent + '%', 'success');
         } catch (e) {
-            if (applicable()) ui.quota('查询失败 · ' + e.message);
+            if (!applicable()) return;
+            ui.quota('查询失败 · ' + e.message);
+            if (manual) notify('额度查询失败 · ' + e.message, 'error');
         } finally {
             if (job.stopped && config.naiKey === settings.naiKey && config.naiUrl === settings.naiUrl) ui.quota('查询已停止');
         }
@@ -43,7 +53,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
         const config = structuredClone(settings);
         queue.add({ key: 'quota', name: '查询 NovelAI 额度', error, async run(job, status) {
             status('正在查询额度');
-            await refresh(config, job);
+            await refresh(config, job, true);
         } });
     }
 
@@ -59,6 +69,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
             },
             async run(job, status) {
                 status('正在提取角色 DNA');
+                notify('LLM 正在提取角色 DNA · ' + name, 'progress');
                 try {
                     const raw = await analyze({ ...config, temperature: 0.15, tokens: 1024 }, messages, timeout(), getContext().getRequestHeaders);
                     if (!job.stopped) done(parseDraft(name, raw, kind));
@@ -66,6 +77,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                     if (job.stopped) return;
                     if (e.name === 'TimeoutError') throw e;
                     done(null, e.message);
+                    notify('提取角色 DNA 失败 · ' + e.message, 'error');
                 }
             },
         });
@@ -75,7 +87,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
         const { llmUrl, llmKey, proxy } = settings;
         return queue.add({
             key: 'models', name: '拉取模型列表',
-            cancel: () => done(null, '已取消拉取'),
+            cancel: () => done(null, '已取消拉取', true),
             error: e => done(null, e.message),
             async run(job, status) {
                 status('正在拉取模型列表');
@@ -120,7 +132,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
         message.extra = extra;
         try {
             await publish(id, message, swipe, clean);
-            ui.log(`第 ${id} 楼 · 已删除本楼插图与提示词`);
+            success(`第 ${id} 楼 · 已删除本楼插图与提示词`);
         } catch (e) {
             ui.log('删除后保存失败 · ' + e.message, true);
         }
@@ -141,13 +153,15 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
         if (auto && (!config.enabled || text.includes('`STIMG:'))) return;
         const key = JSON.stringify([chatId, id, swipe, edit?.id || 'turn', text]);
         const name = `第 ${id} 楼 · ${edit ? '重绘单张' : '剧情配图'}`;
-        const accepted = queue.add({ key, name, error, message, swipe, run: async (job, status) => {
+        const accepted = queue.add({ key, name, error, message, swipe, auto, run: async (job, status) => {
             const current = () => {
                 if (job.stopped) return false;
                 const now = getContext();
                 if (now.chatId === chatId && now.chat[id] === message && message.mes === text
                     && (message.swipe_id ?? 0) === swipe) return true;
-                ui.log(name + ' · 原回复已变化，停止写入');
+                const note = name + ' · 原回复已变化，停止写入';
+                ui.log(note);
+                notify(note);
                 return false;
             };
             if (!current()) return;
@@ -167,6 +181,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 status('LLM 正在分析剧情', '…');
                 const { profiles, messages } = compilePrompt(config, story);
                 if (profiles.length) ui.log(name + ' · 命中角色 ' + profiles.map(p => p.name).join('、'));
+                notify(`第 ${id} 楼 · LLM 正在分析剧情`, 'progress');
                 const raw = await analyze(config, messages, timeout(), getRequestHeaders);
                 if (!current()) return;
                 ui.result(raw);
@@ -174,13 +189,13 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 text = insertShots(text, story.lines, shots);
                 await publish(id, message, swipe, text);
                 if (!current()) return;
-                ui.log(name + ' · 已插入 ' + shots.length + ' 个分镜');
+                success(`第 ${id} 楼 · 已插入 ${shots.length} 个分镜`);
                 if (!config.autoDraw) return;
             } else {
                 shots = shots.filter(s => !message.extra?.stImage?.[s.id]?.path);
                 if (!shots.length) {
                     const note = '本楼插画已完成，点击图片下方的编辑按钮可重绘';
-                    if (floor) globalThis.toastr?.info(note, 'ST Image');
+                    if (!auto) notify(note);
                     return ui.log(note);
                 }
             }
@@ -195,6 +210,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 }
                 if (!current()) return;
                 status('NovelAI 正在绘制', progress);
+                notify(`第 ${id} 楼 · NovelAI 正在${edit ? '重绘' : '绘制'} ${progress}`, 'progress');
                 let image;
                 try {
                     image = await generate(config, shot, timeout());
@@ -209,7 +225,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 text = next;
                 await publish(id, message, swipe, text, { path, seed: image.seed, id: shot.id });
                 if (!current()) return;
-                ui.log(`${name} · ${progress} 已保存`);
+                success(`第 ${id} 楼 · ${edit ? '重绘成功' : '图片生成成功'}，已保存 ${progress}`);
                 if (config.refreshQuota && ui.quota && current()) await refresh(config, job);
             }
         } });

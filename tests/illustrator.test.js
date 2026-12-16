@@ -31,6 +31,7 @@ test('literal markup, backticks and macros round-trip without creating live tags
 
 function setup({ quota, ...overrides } = {}) {
     const calls = [];
+    const notices = [];
     const message = { mes: marked, swipe_id: 0, swipe_info: [{}], swipes: [marked] };
     const context = {
         chatId: 'one', chat: [message],
@@ -46,12 +47,13 @@ function setup({ quota, ...overrides } = {}) {
         upload: async () => { calls.push('upload'); return '/user/images/st-image/one.png'; },
         ui: {
             quota,
+            toast(text, kind) { notices.push({ text, kind }); },
             queue(s) { if (!s.active && !s.pending.length) finish(); },
             log(text, failed) { if (failed) calls.push(text); },
         },
         ...overrides,
     });
-    return { ...worker, done, calls, message, context };
+    return { ...worker, done, calls, message, context, notices };
 }
 
 test('save each image before generating another, keep the active swipe, ignore duplicate auto events', async () => {
@@ -90,6 +92,7 @@ test('discard late images on switch, edit, swipe, removal or cancellation', asyn
         finish({ seed: 1 });
         await worker.done;
         assert.deepEqual(worker.calls, []);
+        assert(!worker.notices.some(n => n.kind === 'success'));
     }
 });
 
@@ -222,7 +225,81 @@ test('automated analysis ignores filtered-only replies and checks minimum after 
         worker.enqueue(0, { auto: true });
         await worker.done;
         assert.equal(sent, false);
+        assert.deepEqual(worker.notices, []);
         assert.deepEqual(worker.calls, []);
         assert.equal(worker.message.mes, text);
     }
+});
+
+test('each image reports progress and success only after saving, background quota refresh is silent', async () => {
+    const worker = setup({ quota() {}, query: async () => ({ percent: 80 }) });
+    const saved = Promise.withResolvers();
+    const saving = Promise.withResolvers();
+    worker.context.saveChat = () => { saving.resolve(); return saved.promise; };
+    worker.enqueue(0);
+    await saving.promise;
+    assert.deepEqual(worker.notices.map(n => n.kind), ['progress']);
+    saved.resolve();
+    await worker.done;
+    assert.deepEqual(worker.notices.map(n => n.kind), ['progress', 'success', 'progress', 'success']);
+    assert.deepEqual(worker.notices.map(n => n.text.slice(-3)), ['1/2', '1/2', '2/2', '2/2']);
+    assert(worker.notices.every(n => n.text.includes('第 0 楼')));
+});
+
+test('a failed save never announces image success', async () => {
+    const worker = setup();
+    worker.context.saveChat = async () => { throw new Error('保存失败'); };
+    worker.enqueue(0);
+    await worker.done;
+    assert.deepEqual(worker.notices.map(n => n.kind), ['progress']);
+    assert.match(worker.calls.at(-1), /任务暂停.*保存失败/);
+});
+
+test('analysis and draft notices are emitted when the LLM actually starts, not when queued', async () => {
+    const response = Promise.withResolvers();
+    const started = Promise.withResolvers();
+    const worker = setup({
+        settings: { ...initSettings({}), autoDraw: false },
+        analyze: async () => { started.resolve(); return response.promise; },
+    });
+    worker.message.mes = plot;
+    worker.enqueue(0);
+    await started.promise;
+    worker.draft('林雾', [{ title: '人物', content: '林雾' }], 'original', () => {});
+    assert.equal(worker.notices.length, 1);
+    assert.match(worker.notices[0].text, /LLM 正在分析剧情/);
+    worker.cancel(true);
+    response.resolve('');
+    await worker.done;
+    assert.equal(worker.notices.length, 1);
+
+    const draft = setup({ analyze: async () => 'invalid JSON' });
+    draft.draft('林雾', [{ title: '人物', content: '林雾' }], 'original', () => {});
+    await draft.done;
+    assert.deepEqual(draft.notices.map(n => n.kind), ['progress', 'error']);
+    assert.match(draft.notices[0].text, /提取角色 DNA/);
+});
+
+test('manual quota checks report remaining percentage without hiding zero', async () => {
+    const worker = setup({ quota() {}, query: async () => ({ percent: 0 }) });
+    worker.quota();
+    await worker.done;
+    assert.equal(worker.notices[0].kind, 'success');
+    assert.match(worker.notices[0].text, /剩余额度 0%/);
+});
+
+test('only newly queued work reports waiting, including tasks added during a pause', async () => {
+    const waiting = [];
+    const failed = Promise.withResolvers();
+    const queue = createQueue(({ waiting: job, paused }) => {
+        if (job) waiting.push([job.key, paused]);
+        if (paused) failed.resolve();
+    }, null);
+    queue.add({ key: 'active', run: async () => { throw Error('paused'); }, error() {} });
+    queue.add({ key: 'next' });
+    queue.add({ key: 'next' });
+    await failed.promise;
+    queue.add({ key: 'last' });
+    queue.cancel(true);
+    assert.deepEqual(waiting, [['next', false], ['last', true]]);
 });
