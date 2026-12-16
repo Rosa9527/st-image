@@ -1,3 +1,5 @@
+import { captionTags, characterCaption } from './captions.js';
+
 const normalize = text => text.normalize('NFKC').toLowerCase().trim();
 
 export function splitTags(value) {
@@ -64,19 +66,51 @@ export function matchProfiles(profiles, lines) {
         .map(({ name, keywords, kind = 'original', dna }, i) => ({ ref: 'C' + (i + 1), name, keywords, kind, dna }));
 }
 
+// Unstructured legacy and fan traits have no field names. Keep only traits
+// identifiable as visible when the shot explicitly limits the available fields.
+function traitField(tag) {
+    const text = normalize(tag).replaceAll('_', ' ');
+    if (/\b(hair|bangs|braids?|ponytail|bob cut|bald|bun|twintails)\b/.test(text)) return 'hair';
+    if (/\b(eyes?|eyelids?|eyebrows?|lashes|eyelashes|aegyo sal)\b/.test(text)) return 'eyes';
+    if (/\bnose\b/.test(text)) return 'nose';
+    if (/\b(face|lips?|mouth|chin|cheek|freckles|jaw)\b/.test(text)) return 'face';
+    if (/^(girl|boy|other|male|female)$|\b(skin|build|asian|adult)\b/.test(text)) return 'identity';
+    return '';
+}
+
+function visibleDNA(profile, visible, prompt) {
+    const fields = new Set(splitTags(visible).map(normalize));
+    if (fields.has('none')) return [];
+    const explicit = originalFields.some(field => fields.has(field));
+    if (!explicit) {
+        if (fields.has('all')) return dnaTags(profile);
+        // Older presets often supply only a per-person angle. Never infer one
+        // person's visibility from another person's pose or a shared camera.
+        const pose = captionTags(prompt).map(normalize);
+        if (pose.some(t => /^(?:hands?|feet) only$/.test(t))) return [];
+        if (!pose.some(t => /^(?:from behind|back to (?:viewer|camera)|rear view|facing away|head out of frame)$/.test(t))) return dnaTags(profile);
+        fields.add('identity');
+        if (!pose.includes('head out of frame')) fields.add('hair');
+    }
+    const dna = profileFields(profile);
+    const values = profile.kind === 'fan' ? [dna.tag] : originalFields.filter(f => fields.has(f)).map(f => dna[f]);
+    const other = splitTags(profile.kind === 'fan' ? dna.traits : dna.extra);
+    return splitTags([...values, ...other.filter(t => fields.has(traitField(t)))]);
+}
+
 // Only bind a confirmed identity. A character mentioned in dialogue may be off-screen.
-export function bindDNA(profiles, ref, prompt) {
-    if (!ref || ref.toLowerCase() === 'none') return prompt;
+export function bindDNA(profiles, ref, prompt, visible = '') {
+    const parts = captionTags(prompt);
+    if (!ref || ref.toLowerCase() === 'none') return characterCaption(parts);
     const profile = profiles.find(p => p.ref === ref.toUpperCase());
     if (!profile) throw new Error('分镜引用了未知角色编号 ' + ref.slice(0, 20) + '，请重新分析');
-    const tags = dnaTags(profile);
-    const known = new Set(tags.map(normalize));
+    const tags = visibleDNA(profile, visible, prompt);
+    const all = dnaTags(profile);
+    const known = new Set(all.map(normalize));
     const type = /^(girl|boy|other)$/i;
-    const hasType = tags.some(tag => type.test(tag));
-    const extras = prompt.split(/[,，]/).map(s => s.trim())
-        .filter(s => s && !known.has(normalize(s)) && !(hasType && type.test(s)));
-    const lead = type.test(extras[0]) ? extras.shift() : '';
-    return [lead, ...tags, ...extras].filter(Boolean).join(', ');
+    const lead = tags.find(t => type.test(t)) || parts.find(t => type.test(t)) || all.find(t => type.test(t));
+    const extras = parts.filter(t => !known.has(normalize(t)) && !type.test(t));
+    return characterCaption([lead || '', ...tags, ...extras]);
 }
 
 export function extractionMessages(name, entries, kind = 'original') {

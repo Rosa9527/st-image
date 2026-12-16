@@ -1,3 +1,5 @@
+import { sceneCaption } from './captions.js';
+
 function endpoint(address, path) {
     let url;
     try {
@@ -80,7 +82,7 @@ export function novelRequest(config, shot) {
     const medium = config.effort === 'medium';
     const [width, height] = config.size.split('x').map(Number);
     const seed = config.seed || crypto.getRandomValues(new Uint32Array(1))[0];
-    const input = [config.style, shot.scene].map(s => s.trim()).filter(Boolean).join(', ');
+    const input = sceneCaption(shot.scene, '', config.style);
     const negative = config.negative.trim();
     const center = { x: 0.5, y: 0.5 };
     const characters = shot.characters.map(({ prompt, uc }) => ({ enabled: true, prompt, uc, center }));

@@ -11,7 +11,7 @@
 5. 在 **总览** 把每轮上限调到 1，打开一段已有角色回复的聊天，点击 **分析最新剧情 / 续画**。想先检查提示词，可以先关闭 **插入分镜后自动绘制**，再从对应段落点 **查看提示词 / 绘制**。
 6. 满意后打开 **自动分析角色新回复** 和 **插入分镜后自动绘制**。每轮上限可设 1–10，初始值为 5。短剧情可能只选一两个镜头。
 
-**无需导入预设。** 升级时保留你编辑或导入过的预设。要体验新版，在 **提示词** 顶部下拉框选择 **内置分镜 · V5 Full**。自动分析默认关闭。
+**无需导入预设。** 升级时保留你编辑或导入过的预设。要体验新版，在 **提示词** 顶部下拉框选择 **内置分镜 · V5 Full 2.0**。自动分析默认关闭。
 
 ## 双击楼层配图
 
@@ -90,9 +90,13 @@
 
 ## 分镜预设
 
-打开悬浮球的 **提示词** 页。内置预设包含 11 个可编辑条目，覆盖选镜节奏、景别、多人互动、跨镜连续性、原创与同人角色模板等。点击名称编辑内容和消息身份，右侧开关控制启用状态。拖动条目或点击箭头排序。编辑器内可复制、删除或插入动态内容。
+打开悬浮球的 **提示词** 页。内置预设包含 14 个可编辑条目，覆盖选镜节奏、景别、多人互动、跨镜连续性、原创与同人角色模板等。点击名称编辑内容和消息身份，右侧开关控制启用状态。拖动条目或点击箭头排序。编辑器内可复制、删除或插入动态内容。
 
-![分镜预设编辑器](docs/presets.png)
+[查看分镜预设编辑器截图（v0.5）](docs/presets.png)
+
+**v0.8 升级** 会自动替换未编辑的旧版内置条目，保留固定条目的开关。已编辑、改名或导入的预设继续保留并维持原选择。若当前仍在用自定义预设，可以从下拉框切换到新版，无需恢复或覆盖原配置。已有分镜不会自动重写。
+
+内置导演先选出能交代核心事件的主镜头，再按剩余张数补充细节。涉及两人协作、接触或其他互动时，分别描述共同事件与每个人的动作。分类标签由分镜模型根据正文判断。插件去除完全重复的普通标签、重复人数和重复画质词，保留加权片段及画面中的文字。
 
 - **管理预设** 支持新建空白预设、复制、改名、恢复内置和删除整套预设。切换后自动保存。恢复内置会覆盖当前选中的预设，建议先复制。升级时，旧版自定义文本会单独保存为「旧版自定义预设」并继续选用。
 - **触发方式** 可选常驻或关键词。每组用逗号或顿号分隔，组内命中任意一个词即可。填写第二组时两组都要命中。例如第一组填「下雨、雨夜」，第二组填「车站、街道」，就能让灯光规则只在相应场景生效。匹配范围仅限最新角色回复的可见正文。
@@ -105,17 +109,23 @@
 - `{{角色启用列表}}` 包含常驻补充设定和本轮命中档案，`{{用户需求}}` 包含选镜偏好和张数上限。日常分镜的 `{{世界书触发}}`、通用角色与服装库占位符替换为空。
 - 插件补充 XML 输出规则。`paragraph` 指向正文行号，`regex` 是逐字摘录的原文片段，按字面匹配。旧预设只提供唯一的原文片段也可定位。格式错误或定位有歧义时暂停，保留原文，可在 **日志** 检查上次模型输出。
 
-假设本轮档案 `C1` 对应林雾，模型只需在她的分镜中引用编号，描述本镜的服装和动作。未关联档案时省略 `profile`。
+新版 XML 中，`main_action` 描述主要事件，插件将它和 `scene_composition` 合为场景提示词。旧预设仍可把动作直接写在场景层。
+
+每个已关联档案的人物可分别设置 `visible`。正面清晰时用 `all`，背影可用 `identity,hair`，局部镜头不需要外貌时用 `none`。还可以从 `identity,face,eyes,nose,hair` 中选取可见项。旧版 XML 未提供此字段时，插件只根据该人物明确的背影或局部标签做有限判断，通常沿用完整档案。没有档案的人物省略 `profile`。
+
+例如，旅客背对镜头递信，站长正面接信。旅客只需要身份和发型，站长可以保留完整外貌。
 
 ```xml
 <images>
   <image>
     <paragraph>2</paragraph>
-    <regex>晨雾慢慢漫过港口</regex>
-    <title_styled>归港</title_styled>
+    <regex>她把信递给了站长</regex>
+    <title_styled>转交信件</title_styled>
     <prompts>
-      <scene_composition>1girl, solo, harbor, mist, wide shot</scene_composition>
-      <character_1><profile>C1</profile><prompt>girl, navy coat, faint smile, looking back, carrying a suitcase</prompt></character_1>
+      <main_action>A traveler hands a letter to the stationmaster.</main_action>
+      <scene_composition>1girl, 1boy, medium shot, train platform, evening light</scene_composition>
+      <character_1><profile>C1</profile><visible>identity,hair</visible><prompt>girl, back to viewer, navy coat, extending a letter</prompt></character_1>
+      <character_2><profile>C2</profile><visible>all</visible><prompt>boy, station uniform, reaching to accept the letter</prompt></character_2>
     </prompts>
   </image>
 </images>
@@ -138,7 +148,7 @@
 | `index.js` | 酒馆事件、生成拦截器、上传 |
 | `src/illustrator.js`、`src/queue.js` | 分镜流程、串行调度、写回校验 |
 | `src/presets.js`、`src/preset-ui.js` | 分条预设、触发条件、导入导出与本地预览 |
-| `src/prompt.js`、`src/story.js` | 预设、XML、原文定位和标记 |
+| `src/prompt.js`、`src/story.js`、`src/captions.js` | 分镜协议、原文定位、标记与提示词合并 |
 | `src/filters.js`、`src/filter-worker.js`、`src/filter-ui.js` | 过滤规则、原文定位、隔离执行与本地测试 |
 | `src/profiles.js`、`src/profile-ui.js` | 角色档案、世界书选取、关键词匹配和 DNA 合并 |
 | `src/providers.js`、`src/quota.js` | LLM、NovelAI V5 参数、图片解码与额度查询 |
