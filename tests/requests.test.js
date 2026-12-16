@@ -127,3 +127,34 @@ test('model discovery reports errors and empty lists', async t => {
     await assert.rejects(listModels(config), /401/);
     await assert.rejects(listModels(config), /为空/);
 });
+
+test('LLM reads split final text without treating reasoning as part of the draft', async t => {
+    const config = { ...defaults(), llmUrl: 'https://example.org', model: 'm', proxy: false };
+    const replies = [
+        [{ type: 'reasoning', text: 'ignore' }, { type: 'text', text: '{"dna":' }, { type: 'output_text', text: '{}}' }],
+        '<think>notes</think>\n{"dna":{}}',
+    ];
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ choices: [{ message: { content: replies.shift() } }] }));
+    assert.equal(await ask(config, []), '{"dna":{}}');
+    assert.equal(await ask(config, []), '<think>notes</think>\n{"dna":{}}');
+});
+
+test('LLM distinguishes truncation, reasoning-only, filtered, empty and malformed responses without retrying', async t => {
+    const config = { ...defaults(), llmUrl: 'https://example.org', model: 'm', proxy: false, tokens: 4096 };
+    const cases = [
+        [{ choices: [{ finish_reason: 'length', message: { reasoning_content: 'private', content: null } }] }, /截断.*4096/],
+        [{ choices: [{ finish_reason: 'length', message: { content: '{"dna":' } }] }, /截断/],
+        [{ choices: [{ message: { reasoning_content: 'private', content: '' } }] }, /只返回了推理/],
+        [{ choices: [{ message: { content: '<thinking>private</thinking>' } }] }, /只返回了推理/],
+        [{ choices: [{ finish_reason: 'content_filter', message: {} }] }, /过滤/],
+        [{ choices: [{ finish_reason: 'stop', message: { content: null } }] }, /正文为空.*stop/],
+        [{ error: { message: 'provider failed' } }, /provider failed/],
+        [{ choices: [] }, /choices/],
+    ];
+    let index = 0;
+    t.mock.method(globalThis, 'fetch', async () => Response.json(cases[index++][0]));
+    for (const [, pattern] of cases) {
+        await assert.rejects(ask(config, []), e => pattern.test(e.message) && !e.message.includes('private'));
+    }
+    assert.equal(index, cases.length);
+});

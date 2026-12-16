@@ -26,7 +26,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
         queue.add({ key: 'test', name: '测试 LLM', error, async run(job, status) {
             status('连接测试中');
             notify('正在测试 LLM 连接', 'progress');
-            await analyze({ ...config, tokens: 128 }, testAnswer, timeout(), getContext().getRequestHeaders);
+            await analyze(config, testAnswer, timeout(), getContext().getRequestHeaders);
             if (!job.stopped) success('LLM 连接成功');
         } });
     }
@@ -71,13 +71,16 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 status('正在提取角色 DNA');
                 notify('LLM 正在提取角色 DNA · ' + name, 'progress');
                 try {
-                    const raw = await analyze({ ...config, temperature: 0.15, tokens: 1024 }, messages, timeout(), getContext().getRequestHeaders);
+                    // Reasoning and the final JSON may share a single output budget.
+                    const raw = await analyze({ ...config, temperature: 0.15 }, messages, timeout(), getContext().getRequestHeaders);
                     if (!job.stopped) done(parseDraft(name, raw, kind));
                 } catch (e) {
                     if (job.stopped) return;
                     if (e.name === 'TimeoutError') throw e;
                     done(null, e.message);
-                    notify('提取角色 DNA 失败 · ' + e.message, 'error');
+                    const note = '提取角色 DNA 失败 · ' + e.message;
+                    ui.log(note);
+                    notify(note, 'error');
                 }
             },
         });

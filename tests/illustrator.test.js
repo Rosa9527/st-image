@@ -303,3 +303,30 @@ test('only newly queued work reports waiting, including tasks added during a pau
     queue.cancel(true);
     assert.deepEqual(waiting, [['next', false], ['last', true]]);
 });
+
+test('DNA extraction and connection checks use the configured output budget through the ST proxy', async t => {
+    const settings = { ...initSettings({}), llmUrl: 'https://example.invalid/v1', llmKey: 'stub', model: 'test', tokens: 6144 };
+    const worker = setup({ settings });
+    worker.context.getRequestHeaders = () => ({});
+    const requests = [];
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+        const body = JSON.parse(options.body);
+        requests.push({ url, body });
+        // Simulate a model spending more than the old 1024 tokens before replying.
+        if (body.max_tokens < 1500) {
+            return Response.json({ choices: [{ finish_reason: 'length', message: { reasoning_content: '...', content: null } }] });
+        }
+        const content = body.messages.length === 1 ? 'OK' : '{"dna":{"hair":["black hair"]}}';
+        return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] });
+    });
+    let result;
+    worker.draft('林雾', [{ title: '外貌', content: '林雾的黑发' }], 'original', (data, error) => { result = { data, error }; });
+    worker.test();
+    await worker.done;
+    assert.equal(result.error, undefined);
+    assert.equal(result.data.dna.hair, 'black hair');
+    assert.deepEqual(requests.map(r => r.body.max_tokens), [6144, 6144]);
+    assert(requests.every(r => r.url === '/api/backends/chat-completions/generate'));
+    assert.equal(requests[0].body.temperature, 0.15);
+    assert.equal(requests[1].body.temperature, settings.temperature);
+});

@@ -64,6 +64,37 @@ export async function listModels(config, signal, getHeaders) {
     return [...new Set(names)].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 }
 
+function completionText(json, limit) {
+    if (json?.error) {
+        const detail = json.error.message || json.message || json.error;
+        throw new Error('LLM 接口返回错误' + (typeof detail === 'string' ? ' · ' + detail.slice(0, 180) : ''));
+    }
+    const choice = json?.choices?.[0];
+    if (!choice) throw new Error('LLM 接口未返回 choices，请确认兼容 Chat Completions');
+    const message = choice.message ?? {};
+    const reason = choice.finish_reason;
+    if (reason === 'length' || reason === 'max_tokens') {
+        throw new Error('LLM 输出被截断（请求上限 ' + limit + ' Token），请调高「最大输出 Token」或缩短输入');
+    }
+    if (reason === 'content_filter' || message.refusal) throw new Error('LLM 接口已过滤或拒绝本次请求');
+
+    // Some compatible endpoints return an array of typed parts instead of a string.
+    // Only final text may be used as a character profile or storyboard.
+    const content = message.content ?? choice.text;
+    const parts = Array.isArray(content) ? content : [content];
+    const text = parts.map(part => {
+        if (typeof part === 'string') return part;
+        if (['text', 'output_text'].includes(part?.type) && typeof part.text === 'string') return part.text;
+        return '';
+    }).join('');
+    if (text.replace(/<(think|thinking)>[\s\S]*?(?:<\/\1>|$)/gi, '').trim()) return text;
+    if (text.trim() || message.reasoning_content || message.reasoning || json.usage?.completion_tokens_details?.reasoning_tokens ||
+        parts.some(part => ['reasoning', 'thinking'].includes(part?.type))) {
+        throw new Error('LLM 只返回了推理，没有正文。请尝试调高「最大输出 Token」或降低模型推理强度');
+    }
+    throw new Error('LLM 返回的正文为空' + (reason ? '（结束原因 ' + String(reason).slice(0, 40) + '）' : ''));
+}
+
 export async function ask(config, messages, signal, getHeaders) {
     const { url, auth, proxy } = llmEndpoint(config);
     const model = config.model.trim();
@@ -72,10 +103,7 @@ export async function ask(config, messages, signal, getHeaders) {
     const response = proxy
         ? await request('/api/backends/chat-completions/generate', { ...body, ...proxy }, getHeaders(), signal)
         : await request(url, body, auth, signal);
-    const json = await response.json();
-    const text = json.choices?.[0]?.message?.content;
-    if (typeof text !== 'string' || !text.trim()) throw new Error('LLM 没有返回文字，请检查模型和输出长度');
-    return text;
+    return completionText(await response.json(), config.tokens);
 }
 
 export function novelRequest(config, shot) {
