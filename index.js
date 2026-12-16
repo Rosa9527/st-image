@@ -2,6 +2,7 @@ import { saveBase64AsFile } from '../../../utils.js';
 import { createIllustrator } from './src/illustrator.js';
 import { hidePrompts, reply } from './src/story.js';
 import { initSettings, mountSettings } from './src/settings.js';
+import { mountFloorMenu } from './src/floor-menu.js';
 import { mountRenderer } from './src/renderer.js';
 
 const getContext = () => SillyTavern.getContext();
@@ -15,6 +16,7 @@ const ui = mountSettings(settings, {
     cancel: all => worker.cancel(all),
     resume: () => worker.resume(),
     test: () => worker.test(),
+    models: done => worker.models(done),
     quota: () => worker.quota(),
     draft: (...args) => worker.draft(...args),
     getContext,
@@ -25,8 +27,10 @@ const worker = createIllustrator({
     upload: ({ base64, format }) => saveBase64AsFile(base64, 'st-image', getContext().uuidv4(), format),
 });
 
+const closeMenu = mountFloorMenu(getContext, worker);
+
 eventSource.on(eventTypes.CHARACTER_MESSAGE_RENDERED, (id, type) => {
     if (['first_message', 'impersonate', 'extension', 'command'].includes(type)) return;
     worker.enqueue(Number(id), { auto: true });
 });
-eventSource.on(eventTypes.CHAT_CHANGED, () => worker.cancel(true));
+eventSource.on(eventTypes.CHAT_CHANGED, () => { closeMenu(); worker.cancel(true); });

@@ -1,18 +1,20 @@
-// Keep the prompt editable in chat source. Only image URLs live in swipe metadata.
-const tag = /`STIMG:([a-f0-9-]{36}) (\{[^`\n]*\})`/gi;
-const block = new RegExp('\\n\\n' + tag.source + '\\n\\n', 'gi');
+// Recognize only our own markers, including pre-v0.6 unwrapped ones.
+const token = /`STIMG:([a-f0-9-]{36}) (\{[^`\n]*\})`/i;
+const tag = new RegExp('<image>\\s*' + token.source + '\\s*</image>|' + token.source, 'gi');
+const block = new RegExp('\\n\\n(?:' + tag.source + ')\\n\\n', 'gi');
 export const strip = text => text.replace(block, '').replace(tag, '');
-export const preview = text => text.replace(tag, '`STIMG:$1`');
+export const preview = text => text.replace(tag, raw => '`STIMG:' + raw.match(token)[1] + '`');
 
 export function marker({ id, title, scene, characters }) {
     // Escape markup and macro delimiters inside JSON string literals only.
     const json = JSON.stringify({ title, scene, characters }).replace(/"(?:[^"\\]|\\.)*"/g, value =>
         value.replace(/[`<>&{}]/g, ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0')));
-    return '`STIMG:' + id + ' ' + json + '`';
+    return '<image>`STIMG:' + id + ' ' + json + '`</image>';
 }
 
 export function readShots(text) {
-    return [...text.matchAll(tag)].map(([raw, id, json]) => {
+    return [...text.matchAll(tag)].map(([raw]) => {
+        const [, id, json] = raw.match(token);
         let shot;
         try { shot = JSON.parse(json); } catch { throw new Error('插图标记损坏，请检查消息源文'); }
         if (typeof shot?.scene !== 'string' || !shot.scene.trim() || !Array.isArray(shot.characters)
@@ -22,7 +24,11 @@ export function readShots(text) {
 }
 
 export function reply(m) {
-    return m && !m.is_user && !m.is_system && typeof m.mes === 'string' && m.mes.trim() && m.mes.trim() !== '...';
+    return isStory(m) && !m.is_user;
+}
+
+export function isStory(m) {
+    return m && !m.is_system && typeof m.mes === 'string' && m.mes.trim() && m.mes.trim() !== '...';
 }
 
 // Mask ignored spans without moving offsets into the original message.

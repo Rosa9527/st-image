@@ -5,6 +5,17 @@ export function createQueue(report, locks = globalThis.navigator?.locks) {
     let active = null;
     let paused = false;
     const update = () => report({ active, pending, paused });
+    function cancelMatching(matches) {
+        for (let i = pending.length - 1; i >= 0; i--) {
+            if (matches(pending[i])) pending.splice(i, 1)[0].cancel?.();
+        }
+        if (active && !active.stopped && matches(active)) {
+            active.cancel?.();
+            active.stopped = true;
+            active.status = '已停止，等待当前请求返回';
+        }
+        update();
+    }
     async function drain() {
         if (active || paused || !pending.length) return;
         const job = active = pending.shift();
@@ -31,21 +42,14 @@ export function createQueue(report, locks = globalThis.navigator?.locks) {
     }
     return {
         add(job) {
-            if ([active, ...pending].some(item => item && item.key === job.key)) return false;
+            if ([active, ...pending].some(item => item && !item.stopped && item.key === job.key)) return false;
             pending.push({ ...job, status: '等待执行', stopped: false });
             update();
             void drain();
             return true;
         },
-        cancel(all = false) {
-            if (all) for (const job of pending.splice(0)) job.cancel?.();
-            if (active && !active.stopped) {
-                active.cancel?.();
-                active.stopped = true;
-                active.status = '已停止，等待当前请求返回';
-            }
-            update();
-        },
+        cancelMatching,
+        cancel(all = false) { cancelMatching(job => all || job === active); },
         resume() {
             paused = false;
             update();

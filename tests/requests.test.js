@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { importPresets } from '../src/presets.js';
 import { compilePrompt, locateShot } from '../src/prompt.js';
-import { ask, decodeImage, draw, novelRequest } from '../src/providers.js';
+import { ask, listModels, decodeImage, draw, novelRequest } from '../src/providers.js';
 import { initSettings } from '../src/settings.js';
 import { storyContext } from '../src/story.js';
 
@@ -88,4 +88,42 @@ test('locate by paragraph or unique literal quote, tolerate typography and rejec
     assert.equal(locateShot(lines, '1', '远处是'), 1);
     assert.throws(() => locateShot(lines, '', '她举起了伞'), /定位/);
     assert.throws(() => locateShot(lines, '4', '.*'), /定位/);
+});
+
+test('model list supports direct root, versioned and full completion URLs without a model ID', async t => {
+    const urls = [];
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+        urls.push(url.href);
+        assert.equal(options.method, 'GET');
+        assert.equal(options.headers.Authorization, 'Bearer test-token');
+        return Response.json({ data: [{ id: 'm10' }, { id: 'm2' }, 'm10', {}, null, '  '] });
+    });
+    for (const base of ['', '/v1/', '/v1/chat/completions/', '/relay/v1/chat/completions?flag=1']) {
+        const ids = await listModels({ llmUrl: 'https://example.org' + base, llmKey: 'test-token', proxy: false });
+        assert.deepEqual(ids, ['m2', 'm10']);
+    }
+    assert.deepEqual(urls, [...Array(3).fill('https://example.org/v1/models'), 'https://example.org/relay/v1/models?flag=1']);
+});
+
+test('model list uses the ST status endpoint and independent LLM authorization in proxy mode', async t => {
+    const config = { llmUrl: 'https://example.org/relay/v1/chat/completions', llmKey: 'Bearer example', proxy: true };
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+        assert.equal(url, '/api/backends/chat-completions/status');
+        assert.equal(options.headers['X-CSRF-Token'], 'local');
+        assert.deepEqual(JSON.parse(options.body), {
+            custom_url: 'https://example.org/relay/v1', custom_include_headers: '{"Authorization":"Bearer example"}',
+            chat_completion_source: 'custom',
+        });
+        return Response.json({ models: [{ name: 'example' }] });
+    });
+    assert.deepEqual(await listModels(config, undefined, () => ({ 'X-CSRF-Token': 'local' })), ['example']);
+    await assert.rejects(listModels({ ...config, llmKey: '' }), /密钥/);
+});
+
+test('model discovery reports errors and empty lists', async t => {
+    const config = { llmUrl: 'https://example.org', llmKey: '', proxy: false };
+    const replies = [Response.json({}, { status: 401 }), Response.json({ data: [] })];
+    t.mock.method(globalThis, 'fetch', async () => replies.shift());
+    await assert.rejects(listModels(config), /401/);
+    await assert.rejects(listModels(config), /为空/);
 });

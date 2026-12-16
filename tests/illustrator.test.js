@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createQueue } from '../src/queue.js';
 import { createIllustrator } from '../src/illustrator.js';
 import { initSettings } from '../src/settings.js';
-import { storyLines, insertShots, readShots, hidePrompts, preview } from '../src/story.js';
+import { storyLines, insertShots, readShots, hidePrompts, preview, strip } from '../src/story.js';
 
 const plot = '<think>不画</think>\n\n海浪\n\n\n<!--annotation-->\n灯塔';
 const shots = [0, 1].map(index => ({
@@ -149,4 +149,61 @@ test('quota is awaited after each save and quota failure does not pause subseque
     ]);
     assert.match(states[1], /503/);
     assert.deepEqual(states.at(-1), { percent: 74 });
+});
+
+test('each shot is wrapped independently, mixed old/new sources strip exactly and unrelated markup stays intact', () => {
+    const original = '码头。  \r\n<image>非本插件的内容</image>\r\n下一行';
+    const inserted = insertShots(original, storyLines(original), shots.map(s => ({ ...s, index: 0 })));
+    assert.equal((inserted.match(/<image>`STIMG:/g) || []).length, 2);
+    const [one] = readShots(inserted);
+    assert(one.raw.startsWith('<image>') && one.raw.endsWith('</image>'));
+    const mixed = inserted.replace(one.raw, one.raw.slice(7, -8));
+    assert.equal(readShots(mixed).length, 2);
+    assert.equal(strip(mixed), original);
+    assert.equal(strip(inserted), original);
+    assert.equal((preview(mixed).match(/<image>/g) || []).length, 1);
+    assert.deepEqual(storyLines(mixed).map(l => l.text), ['码头。', '下一行']);
+});
+
+test('clearing a floor preserves other swipes, other floors and original non-plugin metadata', async () => {
+    const { clearFloor, message, context, calls } = setup();
+    const shared = { stImage: { [shots[0].id]: { path: 'old' } }, display_text: marked, other: 'keep' };
+    message.extra = shared;
+    message.swipes.push(marked);
+    message.swipe_info.push({ extra: shared });
+    context.chat.push({ mes: marked, extra: shared });
+    await clearFloor(0);
+    assert.deepEqual(message.swipes, [plot, marked]);
+    assert.equal(message.mes, plot);
+    assert.deepEqual(message.extra, { display_text: plot, other: 'keep' });
+    assert.deepEqual(message.swipe_info[0].extra, message.extra);
+    assert.equal(message.swipe_info[1].extra.stImage[shots[0].id].path, 'old');
+    assert.equal(context.chat[1].mes, marked);
+    assert.equal(context.chat[1].extra.display_text, marked);
+    await clearFloor(0);
+    assert.deepEqual(calls, ['render', 'save']);
+});
+
+test('clear during a draw discards late results and leaves work for another floor queued', async () => {
+    const started = Promise.withResolvers();
+    const response = Promise.withResolvers();
+    let requests = 0;
+    const worker = setup({ generate: async () => {
+        if (++requests > 1) return { seed: 2 };
+        started.resolve();
+        return response.promise;
+    } });
+    const other = { mes: marked };
+    worker.context.chat.push(other);
+    worker.enqueue(0);
+    worker.enqueue(1);
+    await started.promise;
+    await worker.clearFloor(0);
+    response.resolve({ seed: 1 });
+    await worker.done;
+    assert.equal(worker.message.mes, plot);
+    assert(!worker.message.extra.stImage);
+    assert.equal(Object.keys(other.extra.stImage).length, 2);
+    assert.equal(requests, 3);
+    assert.equal(worker.calls.filter(c => c === 'upload').length, 2);
 });

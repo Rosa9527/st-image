@@ -1,7 +1,7 @@
 import { extractionMessages, parseDraft } from './profiles.js';
-import { ask, draw, queryQuota, validateNovel } from './providers.js';
+import { ask, draw, listModels, queryQuota, validateNovel } from './providers.js';
 import { compilePrompt, parsePlan } from './prompt.js';
-import { insertShots, marker, readShots, reply, storyContext, storyLines } from './story.js';
+import { insertShots, isStory, marker, strip, readShots, reply, storyContext, storyLines } from './story.js';
 import { createQueue } from './queue.js';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -71,22 +71,78 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
         });
     }
 
-    function enqueue(id, { auto = false, edit } = {}) {
+    function models(done) {
+        const { llmUrl, llmKey, proxy } = settings;
+        return queue.add({
+            key: 'models', name: '拉取模型列表',
+            cancel: () => done(null, '已取消拉取'),
+            error: e => done(null, e.message),
+            async run(job, status) {
+                status('正在拉取模型列表');
+                try {
+                    const names = await listModels({ llmUrl, llmKey, proxy }, AbortSignal.timeout(20000), getContext().getRequestHeaders);
+                    if (!job.stopped) done(names);
+                } catch (e) {
+                    if (!job.stopped) done(null, e.name === 'TimeoutError' ? '拉取超时，仍可手动填写模型 ID' : e.message);
+                }
+            },
+        });
+    }
+
+    function publish(id, message, swipe, nextText, picture) {
+        const ctx = getContext();
+        // Swipes may share references in older chats. Detach before editing our metadata.
+        const extra = message.extra = { ...message.extra };
+        if (extra.display_text === message.mes) extra.display_text = nextText;
+        message.mes = nextText;
+        if (picture) {
+            extra.stImage = { ...extra.stImage, [picture.id]: { path: picture.path, seed: picture.seed } };
+        }
+        if (Array.isArray(message.swipes)) message.swipes[swipe] = nextText;
+        const info = message.swipe_info?.[swipe];
+        if (info) info.extra = structuredClone(extra);
+        ctx.updateMessageBlock(id, message);
+        render(id);
+        return ctx.saveChat();
+    }
+
+    async function clearFloor(id) {
+        const { chat, chatId } = getContext();
+        const message = chat[id];
+        if (!chatId || !isStory(message)) return;
+        const swipe = message.swipe_id ?? 0;
+        const clean = strip(message.mes);
+        if (clean === message.mes && !message.extra?.stImage) return;
+        queue.cancelMatching(job => job.message === message && job.swipe === swipe);
+        const extra = { ...message.extra };
+        delete extra.stImage;
+        if (extra.display_text) extra.display_text = strip(extra.display_text);
+        message.extra = extra;
+        try {
+            await publish(id, message, swipe, clean);
+            ui.log(`第 ${id} 楼 · 已删除本楼插图与提示词`);
+        } catch (e) {
+            ui.log('删除后保存失败 · ' + e.message, true);
+        }
+    }
+
+    function enqueue(id, { auto = false, edit, floor = false } = {}) {
         const { chatId, chat, getRequestHeaders, uuidv4 } = getContext();
         const message = chat[id];
         const skip = text => { if (!auto) ui.log(text, true); };
-        if (!chatId || !reply(message)) return skip('请先打开含角色回复的聊天');
+        if (!chatId || !(floor || edit ? isStory(message) : reply(message))) return skip('请先打开含角色回复的聊天');
         if (message.extra?.display_text && message.extra.display_text !== message.mes) {
             return skip('请切回原文后再配图，当前显示的是替代文本');
         }
         const config = structuredClone(settings);
+        if (floor) config.autoDraw = true;
         const swipe = message.swipe_id ?? 0;
         let text = message.mes;
         if (auto && (!config.enabled || text.includes('`STIMG:') ||
             storyLines(text).map(l => l.text).join('').length < config.minimum)) return;
         const key = JSON.stringify([chatId, id, swipe, edit?.id || 'turn', text]);
         const name = `第 ${id} 楼 · ${edit ? '重绘单张' : '剧情配图'}`;
-        const accepted = queue.add({ key, name, error, run: async (job, status) => {
+        const accepted = queue.add({ key, name, error, message, swipe, run: async (job, status) => {
             const current = () => {
                 if (job.stopped) return false;
                 const now = getContext();
@@ -96,22 +152,6 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 return false;
             };
             if (!current()) return;
-            const publish = async (nextText, picture) => {
-                const extra = message.extra ??= {};
-                if (extra.display_text === text) extra.display_text = nextText;
-                text = message.mes = nextText;
-                if (picture) {
-                    extra.stImage ??= {};
-                    extra.stImage[picture.id] = { path: picture.path, seed: picture.seed };
-                }
-                if (Array.isArray(message.swipes)) message.swipes[swipe] = text;
-                const info = message.swipe_info?.[swipe];
-                if (info) info.extra = structuredClone(extra);
-                getContext().updateMessageBlock(id, message);
-                render(id);
-                await getContext().saveChat();
-            };
-
             let shots = readShots(text);
             if (edit) {
                 if (!shots.some(s => s.raw === edit.raw)) throw new Error('该插画已经变化，请重新打开编辑器');
@@ -127,12 +167,18 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 if (!current()) return;
                 ui.result(raw);
                 shots = parsePlan(raw, story.lines, config.count, profiles).map(s => ({ ...s, id: uuidv4() }));
-                await publish(insertShots(text, story.lines, shots));
+                text = insertShots(text, story.lines, shots);
+                await publish(id, message, swipe, text);
+                if (!current()) return;
                 ui.log(name + ' · 已插入 ' + shots.length + ' 个分镜');
                 if (!config.autoDraw) return;
             } else {
                 shots = shots.filter(s => !message.extra?.stImage?.[s.id]?.path);
-                if (!shots.length) return ui.log('本楼插画已完成，点击图片下方的编辑按钮可重绘');
+                if (!shots.length) {
+                    const note = '本楼插画已完成，点击图片下方的编辑按钮可重绘';
+                    if (floor) globalThis.toastr?.info(note, 'ST Image');
+                    return ui.log(note);
+                }
             }
 
             for (const [i, shot] of shots.entries()) {
@@ -156,12 +202,14 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 const path = await upload(image);
                 if (!current()) return;
                 const next = edit ? text.replace(edit.raw, () => marker(edit)) : text;
-                await publish(next, { path, seed: image.seed, id: shot.id });
+                text = next;
+                await publish(id, message, swipe, text, { path, seed: image.seed, id: shot.id });
+                if (!current()) return;
                 ui.log(`${name} · ${progress} 已保存`);
                 if (config.refreshQuota && ui.quota && current()) await refresh(config, job);
             }
         } });
         if (!accepted) skip('该任务已在队列中');
     }
-    return { enqueue, test, draft, quota, cancel: queue.cancel, resume: queue.resume };
+    return { enqueue, clearFloor, models, test, draft, quota, cancel: queue.cancel, resume: queue.resume };
 }

@@ -35,14 +35,14 @@ export function initSettings(store) {
 function initFab(button, settings, save) {
     let start, moved;
     function place(x, y) {
-        const left = Math.max(6, Math.min(innerWidth - 54, x));
-        const top = Math.max(6, Math.min(innerHeight - 54, y));
+        const left = Math.max(6, Math.min(innerWidth - button.offsetWidth - 6, x));
+        const top = Math.max(6, Math.min(innerHeight - button.offsetHeight - 6, y));
         Object.assign(button.style, { left: left + 'px', top: top + 'px' });
         return { x: left / innerWidth, y: top / innerHeight };
     }
     const restore = () => settings.position
         ? place(settings.position.x * innerWidth, settings.position.y * innerHeight)
-        : place(innerWidth - 68, innerHeight * 0.62);
+        : place(innerWidth - button.offsetWidth - 18, innerHeight * 0.62);
     restore();
     window.addEventListener('resize', restore);
     button.onpointerdown = e => {
@@ -67,6 +67,50 @@ function initFab(button, settings, save) {
     });
 }
 
+function mountModels(panel, actions) {
+    const button = panel.querySelector('[data-act=models]');
+    const model = panel.querySelector('[name=model]');
+    const select = panel.querySelector('[data-model-list]');
+    const hint = panel.querySelector('[data-model-hint]');
+    let version = 0;
+    function clear() {
+        version++;
+        select.replaceChildren();
+        select.hidden = true;
+        hint.textContent = '';
+    }
+    select.onchange = () => {
+        if (!select.value) return;
+        model.value = select.value;
+        model.dispatchEvent(new Event('input'));
+    };
+    model.addEventListener('input', () => { select.value = model.value; });
+    button.onclick = () => {
+        clear();
+        const ticket = version;
+        button.disabled = true;
+        hint.textContent = '等待拉取模型列表…';
+        const accepted = actions.models((names, error) => {
+            button.disabled = false;
+            if (ticket !== version) return;
+            if (!names) {
+                hint.textContent = error;
+                return;
+            }
+            select.replaceChildren(new Option('选择模型 · ' + names.length + ' 个', ''),
+                ...names.map(name => new Option(name, name)));
+            if (names.includes(model.value)) select.value = model.value;
+            select.hidden = false;
+            hint.textContent = '';
+        });
+        if (!accepted) {
+            button.disabled = false;
+            hint.textContent = '已有拉取任务，请稍后再试';
+        }
+    };
+    return clear;
+}
+
 const field = (name, label, attrs = '') => `<label>${label}<input name="${name}" ${attrs}></label>`;
 const area = (name, label, rows = 3) => `<label>${label}<textarea name="${name}" rows="${rows}"></textarea></label>`;
 const toggle = (name, label) => `<label class="sti-toggle">${label}<input type="checkbox" name="${name}"></label>`;
@@ -88,7 +132,12 @@ const sections = [
         <strong>剧情分析 · Chat Completions</strong>
         ${field('llmUrl', 'API 地址', 'placeholder="https://api.example.com/v1"')}
         ${field('llmKey', 'API 密钥', 'type="password" autocomplete="off"')}
-        ${field('model', '模型 ID', 'placeholder="填写文本模型名称"')}
+        <div class="sti-models">
+            <div class="sti-row"><label for="sti-model">模型 ID</label><button data-act="models">拉取模型列表</button></div>
+            <input id="sti-model" name="model" placeholder="填写模型 ID，或从列表选择">
+            <select aria-label="选择模型" data-model-list hidden></select>
+            <small data-model-hint aria-live="polite"></small>
+        </div>
         ${toggle('proxy', '通过酒馆转发 LLM 请求')}
         <div class="sti-grid">
             ${field('temperature', '温度', 'type="number" min="0" max="2" step="0.1"')}
@@ -168,6 +217,7 @@ export function mountSettings(settings, actions) {
     document.querySelector('#extensions_settings2, #extensions_settings')?.append(launcher);
     const quota = mountQuota(panel, actions.quota);
     mountProfiles(panel, settings, actions, log);
+    const clearModels = mountModels(panel, actions);
     const inputs = panel.querySelectorAll('[name]');
     for (const el of inputs) {
         if (el.type === 'checkbox') el.checked = settings[el.name];
@@ -175,6 +225,7 @@ export function mountSettings(settings, actions) {
         el.oninput = () => {
             if (el.type === 'number' && (!el.value || !el.validity.valid)) return;
             settings[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? el.valueAsNumber : el.value;
+            if (['llmUrl', 'llmKey', 'proxy'].includes(el.name)) clearModels();
             if (['naiUrl', 'naiKey'].includes(el.name)) quota(null);
             actions.save();
         };

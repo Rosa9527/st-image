@@ -1,8 +1,10 @@
 #sti-fab {
     position: fixed;
     z-index: 3050;
-    width: 48px;
-    height: 48px;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    box-sizing: border-box;
     border-radius: 50%;
     border: 1px solid #ffffff66;
     background: linear-gradient(140deg, #c4f7db, #73c5ba);
@@ -11,14 +13,14 @@
     cursor: grab;
     touch-action: none;
     user-select: none;
-    font-size: 21px;
+    font-size: 17px;
 }
 #sti-fab span:not(:empty) {
     position: absolute;
     right: -4px;
     bottom: -3px;
     padding: 2px 6px;
-    font: 600 12px/1.25 system-ui;
+    font: 600 10px/1.25 system-ui;
     border-radius: 12px;
     background: #34232a;
     color: #ffceb6;
@@ -284,3 +286,33 @@ dialog.sti-dialog {
     text-overflow: ellipsis;
 }
 .sti-dialog .sti-preview details { overflow-wrap: anywhere; }
+
+.sti-dialog .sti-models { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.sti-dialog [data-model-list] { appearance: auto; }
+.sti-dialog [data-model-hint]:empty { display: none; }
+
+.sti-floor-menu {
+    position: fixed;
+    z-index: 3060;
+    padding: 6px;
+    width: 166px;
+    max-width: 94vw;
+    border: 1px solid #47565b;
+    border-radius: 13px;
+    background: #192125;
+    color: #e9edeb;
+    box-shadow: 0 8px 26px #0006;
+    font: 14px/1.5 system-ui, sans-serif;
+    text-shadow: none;
+}
+.sti-floor-menu[hidden] { display: none; }
+.sti-floor-menu small { padding: 4px 10px; display: block; color: #a6b4b4; }
+.sti-floor-menu button {
+    display: flex; gap: 10px; align-items: center;
+    width: 100%; padding: 10px; font: inherit;
+    border: 0; border-radius: 8px; background: transparent; color: #9de2c7;
+    cursor: pointer;
+}
+.sti-floor-menu button:last-child { color: #ffbfb2; }
+.sti-floor-menu button:hover:enabled, .sti-floor-menu button:focus-visible { background: #ffffff0e; }
+.sti-floor-menu button:disabled { opacity: .45; cursor: default; }

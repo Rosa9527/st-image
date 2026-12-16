@@ -29,23 +29,47 @@ async function request(url, body, headers, signal) {
     return response;
 }
 
-export async function ask(config, messages, signal, getHeaders) {
+function llmEndpoint(config) {
     const url = endpoint(config.llmUrl, '/chat/completions');
+    const auth = bearer(config.llmKey);
+    if (!config.proxy) return { url, auth };
+    if (!auth.Authorization) throw new Error('使用酒馆转发时请填写独立的 LLM 密钥');
+    if (url.search) throw new Error('带查询参数的地址请使用浏览器直连');
+    url.hash = '';
+    const proxy = {
+        chat_completion_source: 'custom', custom_url: url.href.replace(/\/chat\/completions$/, ''),
+        custom_include_headers: JSON.stringify(auth),
+    };
+    return { proxy };
+}
+
+export async function listModels(config, signal, getHeaders) {
+    const { url, auth, proxy } = llmEndpoint(config);
+    let response;
+    if (proxy) {
+        response = await request('/api/backends/chat-completions/status', proxy, getHeaders(), signal);
+    } else {
+        url.pathname = url.pathname.replace(/\/chat\/completions$/, '/models');
+        response = await fetch(url, { method: 'GET', signal, headers: { ...auth, Accept: 'application/json' } });
+        if (!response.ok) throw new Error('模型列表请求失败 · HTTP ' + response.status);
+    }
+    const json = await response.json();
+    const rows = Array.isArray(json) ? json : json?.data ?? json?.models;
+    if (!Array.isArray(rows)) throw new Error('未返回模型列表，请检查接口和密钥');
+    const names = rows.map(row => typeof row === 'string' ? row : row?.id ?? row?.name)
+        .filter(id => typeof id === 'string' && id.trim()).map(id => id.trim());
+    if (!names.length) throw new Error('模型列表为空，请手动填写模型 ID');
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+}
+
+export async function ask(config, messages, signal, getHeaders) {
+    const { url, auth, proxy } = llmEndpoint(config);
     const model = config.model.trim();
     if (!model) throw new Error('请填写 LLM 模型名称');
     const body = { model, messages, stream: false, temperature: config.temperature, max_tokens: config.tokens };
-    const auth = bearer(config.llmKey);
-    let response;
-    if (config.proxy) {
-        if (!auth.Authorization) throw new Error('使用酒馆转发时请填写独立的 LLM 密钥');
-        if (url.search) throw new Error('带查询参数的地址请使用浏览器直连');
-        response = await request('/api/backends/chat-completions/generate', {
-            ...body, chat_completion_source: 'custom', custom_url: url.href.replace(/\/chat\/completions$/, ''),
-            custom_include_headers: JSON.stringify(auth),
-        }, getHeaders(), signal);
-    } else {
-        response = await request(url, body, auth, signal);
-    }
+    const response = proxy
+        ? await request('/api/backends/chat-completions/generate', { ...body, ...proxy }, getHeaders(), signal)
+        : await request(url, body, auth, signal);
     const json = await response.json();
     const text = json.choices?.[0]?.message?.content;
     if (typeof text !== 'string' || !text.trim()) throw new Error('LLM 没有返回文字，请检查模型和输出长度');
