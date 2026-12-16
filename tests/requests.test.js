@@ -158,3 +158,14 @@ test('LLM distinguishes truncation, reasoning-only, filtered, empty and malforme
     }
     assert.equal(index, cases.length);
 });
+
+test('the 20000 token default replaces the old value once and keeps other custom limits', () => {
+    assert.equal(defaults().tokens, 20000);
+    const store = { stImage: { version: 7, tokens: 8192 } };
+    assert.equal(initSettings(store).tokens, 20000);
+    store.stImage.tokens = 8192;
+    assert.equal(initSettings(store).tokens, 8192);
+    for (const tokens of [4096, 32768]) {
+        assert.equal(initSettings({ stImage: { version: 7, tokens } }).tokens, tokens);
+    }
+});
