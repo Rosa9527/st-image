@@ -14,7 +14,7 @@ const text = settings => compilePrompt(settings, story).messages.map(m => m.cont
 test('built-in rules can be turned off independently without changing a new preset', () => {
     const settings = config();
     const entries = settings.presets[0].entries;
-    assert.equal(entries.length, 14);
+    assert.equal(entries.length, 15);
     entries.find(e => e.name.startsWith('同人角色')).enabled = false;
     assert(!text(settings).includes('character name (work title)'));
     assert(text(settings).includes('distinct double eyelids'));

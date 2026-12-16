@@ -8,9 +8,14 @@ import { mountPresets, presetPanel } from './preset-ui.js';
 function upgradeDirector(settings) {
     const next = builtinPreset();
     const library = settings.presets ??= [];
+    // v0.8.0 shipped these same always-on entries without the experimental rule.
+    const prior = JSON.stringify(next.entries.filter(e => e.triggerMode === 'always'));
     // v0.5–0.7 persisted complete copies of the editor's 11 default entries.
     // Match their serialized contents, including order, roles and switches.
     const index = library.findIndex(item => {
+        if (item.name === '内置分镜 · V5 Full 2.0') {
+            return JSON.stringify(preset(item.name, item.entries).entries) === prior;
+        }
         if (item.name !== '内置分镜 · V5 Full' || item.entries?.length !== 11) return false;
         const text = JSON.stringify(preset(item.name, item.entries).entries);
         return text.length === 3148 && Array.from(text).reduce((h, c) =>
@@ -28,10 +33,10 @@ function upgradeDirector(settings) {
 
 export function initSettings(store) {
     const previous = store.stImage;
-    if (previous?.version === 5) return previous;
-    if (previous?.version === 4) {
+    if (previous?.version === 6) return previous;
+    if (previous?.version === 4 || previous?.version === 5) {
         upgradeDirector(previous);
-        previous.version = 5;
+        previous.version = 6;
         previous.hidePlanning ??= true;
         previous.regexRules ??= [];
         return previous;
@@ -46,12 +51,12 @@ export function initSettings(store) {
         const old = previous.preset || '';
         const presets = [builtinPreset()];
         if (old.trim()) presets.push(preset('旧版自定义预设', [{ name: '原分镜预设', content: old, role: 'user' }]));
-        Object.assign(previous, { version: 5, hidePlanning: true, regexRules: [], presets, presetIndex: presets.length - 1 });
+        Object.assign(previous, { version: 6, hidePlanning: true, regexRules: [], presets, presetIndex: presets.length - 1 });
         delete previous.preset;
         return previous;
     }
     store.stImage = {
-        version: 5, hidePlanning: true, regexRules: [], profiles: [], refreshQuota: true, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
+        version: 6, hidePlanning: true, regexRules: [], profiles: [], refreshQuota: true, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
         llmUrl: '', llmKey: '', model: '', proxy: true, depth: 2, temperature: 0.5, tokens: 8192,
         naiUrl: 'https://image.novelai.net', naiKey: '', effort: 'medium', size: '832x1216', scale: 7, seed: 0,
         presets: [builtinPreset()], presetIndex: 0, notes: '', cast: '', style: previous?.style || 'best quality, amazing quality, very aesthetic',

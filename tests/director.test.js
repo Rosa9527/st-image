@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { captionTags, sceneCaption } from '../src/captions.js';
 import { bindDNA, exampleDNA } from '../src/profiles.js';
 import { initSettings } from '../src/settings.js';
+import { storyContext } from '../src/story.js';
 import { compilePrompt } from '../src/prompt.js';
 import { novelRequest } from '../src/providers.js';
 
@@ -73,6 +74,42 @@ test('upgrading a customized preset retains every setting and only adds the new 
     const upgraded = initSettings(store);
     assert.equal(upgraded.presetIndex, 0);
     assert.deepEqual(upgraded.presets[0], snapshot);
-    assert.match(upgraded.presets[1].name, /2\.0/);
+    assert.match(upgraded.presets[1].name, /2\.1/);
+    assert.equal(initSettings(store).presets.length, 2);
+});
+
+test('experimental rule is limited to matching unfiltered plot words and can be toggled', () => {
+    const settings = initSettings({});
+    const rule = settings.presets[0].entries.find(e => e.name === '子宫透视 · 实验');
+    assert.equal(rule.triggerMode, 'trigger');
+    const plan = mes => compilePrompt(settings, storyContext([
+        { name: 'A', mes: '体内射精' }, { is_user: true, mes: '内射' }, { mes },
+    ], 2, 2, settings));
+    const hidden = plan('<planning>内射</planning>车站已关门。');
+    assert(!hidden.active.includes(rule));
+    assert(!hidden.messages[0].content.includes('x-ray'));
+    for (const word of ['体内射精', '內射', 'Creampie']) {
+        const result = plan(word);
+        assert(result.active.includes(rule));
+        assert.equal(result.messages[0].content.split('x-ray, uterus').length, 2);
+    }
+    rule.enabled = false;
+    assert(!plan('体内射精').messages[0].content.includes('x-ray'));
+});
+
+test('v0.8.0 upgrade preserves switches and user changes, with no duplicate experimental rule', () => {
+    const old = initSettings({}).presets[0];
+    old.name = '内置分镜 · V5 Full 2.0';
+    old.entries = old.entries.filter(e => e.triggerMode === 'always');
+    old.fixed.context = false;
+    const custom = structuredClone(old);
+    custom.entries[0].content = '自定义规则';
+    const store = { stImage: { version: 5, presets: [custom, old], presetIndex: 0 } };
+    const upgraded = initSettings(store);
+    assert.equal(upgraded.presetIndex, 0);
+    assert.equal(upgraded.presets[0].entries[0].content, '自定义规则');
+    assert.equal(upgraded.presets[0].entries.length, 14);
+    assert.equal(upgraded.presets[1].fixed.context, false);
+    assert.equal(upgraded.presets[1].entries.length, 15);
     assert.equal(initSettings(store).presets.length, 2);
 });

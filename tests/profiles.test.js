@@ -61,7 +61,7 @@ test('AI draft uses only selected sources, keeps the requested name and requires
 test('v0.2 customizations survive migration exactly once', () => {
     const store = { stImage: { version: 2, preset: '我的专属预设', model: 'chosen', enabled: true } };
     const next = initSettings(store);
-    assert.equal(next.version, 5);
+    assert.equal(next.version, 6);
     assert.equal(next.presets[next.presetIndex].entries[0].content, '我的专属预设');
     assert.equal(next.model, 'chosen');
     assert.equal(next.enabled, true);
