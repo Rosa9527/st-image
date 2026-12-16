@@ -81,7 +81,7 @@ dialog.sti-dialog {
     white-space: nowrap;
 }
 .sti-dialog footer button { color: var(--sti-mint); font-size: 14px; }
-.sti-dialog nav { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 6px 10px; border-bottom: 1px solid var(--sti-line); }
+.sti-dialog nav { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); padding: 6px 10px; border-bottom: 1px solid var(--sti-line); }
 .sti-dialog nav button {
     display: flex;
     flex-direction: column;
@@ -148,7 +148,7 @@ dialog.sti-dialog {
 @media (max-width: 520px) {
     .sti-dialog section { padding: 14px; gap: 12px; }
     .sti-dialog nav { padding: 5px; }
-    .sti-dialog nav button { font-size: 11px; }
+    .sti-dialog nav button { font-size: clamp(9px, 2.7vw, 11px); }
     .sti-dialog header, .sti-dialog footer { padding: 9px 14px; }
     .sti-dialog .sti-actions button { padding: 7px; }
 }
@@ -173,7 +173,19 @@ dialog.sti-dialog {
 }
 .sti-dialog .sti-source { padding-top: 12px; }
 .sti-dialog .sti-empty { text-align: center; padding: 30px 15px; border: 1px dashed var(--sti-line); border-radius: 12px; color: var(--sti-mute); }
-.sti-dialog [data-profiles] button { text-align: left; display: grid; gap: 4px; padding: 14px; overflow-wrap: anywhere; }
+.sti-dialog .sti-character-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    padding-right: 12px;
+    background: #131d21;
+    border: 1px solid var(--sti-line);
+    border-radius: 11px;
+}
+.sti-dialog [data-profiles] button { text-align: left; display: grid; gap: 4px; padding: 12px; overflow-wrap: anywhere; background: transparent; border: 0; }
+.sti-dialog [data-profiles] button:hover { background: #ffffff08; }
+.sti-dialog .sti-character-row:has(input:not(:checked)) button { opacity: .52; }
 .sti-dialog [data-profiles] b { color: var(--sti-mint); font-size: 16px; }
 .sti-dialog [data-profiles] span {
     color: var(--sti-ink);
@@ -316,3 +328,24 @@ dialog.sti-dialog {
 .sti-floor-menu button:last-child { color: #ffbfb2; }
 .sti-floor-menu button:hover:enabled, .sti-floor-menu button:focus-visible { background: #ffffff0e; }
 .sti-floor-menu button:disabled { opacity: .45; cursor: default; }
+
+.sti-dialog .sti-filters, .sti-dialog .sti-filters > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 13px;
+}
+.sti-dialog .sti-planning {
+    padding: 12px;
+    background: #131d21;
+    border: 1px solid var(--sti-line);
+    border-radius: 11px;
+}
+.sti-dialog .sti-planning small { display: block; margin-top: 4px; }
+.sti-dialog .sti-planning input { flex: 0 0 38px; }
+.sti-dialog .sti-filters [data-error] { color: #ffbfb2; overflow-wrap: anywhere; }
+.sti-dialog .sti-filters [data-error]:empty, .sti-dialog .sti-filters .sti-rules:empty { display: none; }
+.sti-dialog .sti-test { border-top: 1px solid var(--sti-line); padding-top: 15px; }
+.sti-dialog .sti-test pre {
+    margin: 0; padding: 12px; background: #10181c;
+    border-radius: 10px; font: inherit; max-height: 250px; overflow-y: auto;
+}

@@ -1,6 +1,6 @@
 import { builtinPreset, compilePrompt } from './prompt.js';
 import { entry, exportPreset, fixed, importPresets, preset, roles, uniqueName } from './presets.js';
-import { reply, storyContext } from './story.js';
+import { reply, prepareStory } from './story.js';
 
 export const presetPanel = `
     <div class="sti-presets">
@@ -115,13 +115,13 @@ function editor(data, commit) {
     $('title').focus();
 }
 
-function showPreview(settings, { chat }) {
+async function showPreview(settings, { chat }) {
     const id = chat.findLastIndex(reply);
-    const story = id >= 0 ? storyContext(chat, id, settings.depth) : null;
-    const sample = !story?.lines.length;
-    const { active, messages, profiles } = compilePrompt(settings, sample ? {
-        lines: [{ text: '晨雾慢慢漫过港口，旅客提着行李箱回头。' }],
-    } : story);
+    const sample = id < 0;
+    const story = sample ? await prepareStory([{ mes: '晨雾慢慢漫过港口，旅客提着行李箱回头。' }], 0, settings)
+        : await prepareStory(chat, id, settings);
+    if (!story.lines.length) throw new Error('过滤后没有可分析的正文，不会发起请求');
+    const { active, messages, profiles } = compilePrompt(settings, story);
     const box = modal('分镜请求预览', '<div class="sti-preview"><small></small></div>');
     const view = box.querySelector('.sti-preview');
     view.querySelector('small').textContent = (sample ? '示例剧情' : '第 ' + id + ' 楼') +
@@ -252,7 +252,7 @@ export function mountPresets(panel, settings, actions, log) {
         $('manage').setAttribute('aria-expanded', String(!tools.hidden));
     };
     $('add').onclick = () => edit(current().entries.length);
-    $('preview').onclick = () => showPreview(settings, actions.getContext());
+    $('preview').onclick = () => showPreview(settings, actions.getContext()).catch(e => log(e.message, true));
     $('create').onclick = () => add([preset('新预设', [])]);
     $('copy').onclick = () => add([structuredClone(current())]);
     $('rename').onclick = () => {

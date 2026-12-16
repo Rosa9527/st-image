@@ -207,3 +207,22 @@ test('clear during a draw discards late results and leaves work for another floo
     assert.equal(requests, 3);
     assert.equal(worker.calls.filter(c => c === 'upload').length, 2);
 });
+
+test('automated analysis ignores filtered-only replies and checks minimum after filtering', async () => {
+    for (const [text, minimum] of [
+        ['<planning>不要发送</planning>', 0],
+        ['<planning>隐藏的部分不应该贡献字数</planning>短文', 3],
+        ['仅有旁注', 0],
+    ]) {
+        const settings = { ...initSettings({}), enabled: true, autoDraw: false, minimum,
+            regexRules: [{ pattern: '仅有旁注', flags: 'g', replacement: '' }] };
+        let sent = false;
+        const worker = setup({ settings, analyze: async () => { sent = true; } });
+        worker.message.mes = text;
+        worker.enqueue(0, { auto: true });
+        await worker.done;
+        assert.equal(sent, false);
+        assert.deepEqual(worker.calls, []);
+        assert.equal(worker.message.mes, text);
+    }
+});

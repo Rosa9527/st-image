@@ -12,7 +12,11 @@ export const profilePanel = `
                 <strong data-total>角色档案</strong>
                 <button class="sti-primary" data-new>＋ 新建角色</button>
             </div>
-            <small>仅匹配最新剧情正文。每个角色单独保存稳定外貌，衣着和表情跟随剧情。</small>
+            <div class="sti-row">
+                <small data-armed></small>
+                <div class="sti-actions"><button data-enable-all>全开</button><button data-disable-all>全关</button></div>
+            </div>
+            <small>仅开启的角色会匹配过滤后的最新剧情。关闭后保留档案和已生成的分镜。</small>
             <div data-profiles></div>
         </div>
         <div data-form hidden>
@@ -64,7 +68,23 @@ export function mountProfiles(panel, settings, actions, log) {
     let busy = false;
     const selected = new Set();
 
+    function reportEnabled() {
+        const count = settings.profiles.filter(p => p.enabled !== false).length;
+        $('armed').textContent = '待触发 ' + count + ' / ' + settings.profiles.length;
+        $('enable-all').disabled = count === settings.profiles.length;
+        $('disable-all').disabled = count === 0;
+    }
+
+    function setAll(enabled) {
+        for (const profile of settings.profiles) profile.enabled = enabled;
+        actions.save();
+        list();
+    }
+    $('enable-all').onclick = () => setAll(true);
+    $('disable-all').onclick = () => setAll(false);
+
     function list() {
+        reportEnabled();
         $('total').textContent = '角色档案 · ' + settings.profiles.length;
         const container = $('profiles');
         container.replaceChildren();
@@ -84,7 +104,19 @@ export function mountProfiles(panel, settings, actions, log) {
             dna.textContent = dnaTags(profile).join(', ');
             card.append(name, keys, dna);
             card.onclick = () => open(profile);
-            container.append(card);
+            const row = document.createElement('div');
+            row.className = 'sti-character-row';
+            const enabled = document.createElement('input');
+            enabled.type = 'checkbox';
+            enabled.checked = profile.enabled !== false;
+            enabled.setAttribute('aria-label', '待触发 · ' + profile.name);
+            enabled.onchange = () => {
+                profile.enabled = enabled.checked;
+                reportEnabled();
+                actions.save();
+            };
+            row.append(card, enabled);
+            container.append(row);
         });
     }
 
@@ -148,7 +180,7 @@ export function mountProfiles(panel, settings, actions, log) {
             const data = profileData($('name').value, $('keys').value, dna, kind);
             if (settings.profiles.some(p => p !== editing && p.name === data.name)) throw new Error('已有同名角色，请选择其他名字');
             if (editing) Object.assign(editing, data);
-            else settings.profiles.push(data);
+            else settings.profiles.push({ ...data, enabled: true });
             actions.save();
             showList();
             log('已保存角色 · ' + data.name);

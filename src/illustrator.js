@@ -1,7 +1,7 @@
 import { extractionMessages, parseDraft } from './profiles.js';
 import { ask, draw, listModels, queryQuota, validateNovel } from './providers.js';
 import { compilePrompt, parsePlan } from './prompt.js';
-import { insertShots, isStory, marker, strip, readShots, reply, storyContext, storyLines } from './story.js';
+import { insertShots, isStory, marker, strip, readShots, reply, prepareStory } from './story.js';
 import { createQueue } from './queue.js';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -138,8 +138,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
         if (floor) config.autoDraw = true;
         const swipe = message.swipe_id ?? 0;
         let text = message.mes;
-        if (auto && (!config.enabled || text.includes('`STIMG:') ||
-            storyLines(text).map(l => l.text).join('').length < config.minimum)) return;
+        if (auto && (!config.enabled || text.includes('`STIMG:'))) return;
         const key = JSON.stringify([chatId, id, swipe, edit?.id || 'turn', text]);
         const name = `第 ${id} 楼 · ${edit ? '重绘单张' : '剧情配图'}`;
         const accepted = queue.add({ key, name, error, message, swipe, run: async (job, status) => {
@@ -157,9 +156,14 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 if (!shots.some(s => s.raw === edit.raw)) throw new Error('该插画已经变化，请重新打开编辑器');
                 shots = [edit];
             } else if (!shots.length) {
+                status('正在过滤剧情');
+                let story;
+                try { story = await prepareStory(chat, id, config); }
+                catch (e) { if (current()) ui.log(e.message, true); return; }
+                if (!current()) return;
+                if (!story.lines.length) return skip('过滤后没有可分析的正文');
+                if (auto && story.lines.reduce((sum, line) => sum + line.text.length, 0) < config.minimum) return;
                 if (config.autoDraw) validateNovel(config);
-                const story = storyContext(chat, id, config.depth);
-                if (!story.lines.length) throw new Error('没有可分析的正文');
                 status('LLM 正在分析剧情', '…');
                 const { profiles, messages } = compilePrompt(config, story);
                 if (profiles.length) ui.log(name + ' · 命中角色 ' + profiles.map(p => p.name).join('、'));

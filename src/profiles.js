@@ -60,7 +60,7 @@ export function profileData(name, keywords, dna, kind = 'original') {
 
 export function matchProfiles(profiles, lines) {
     const plot = normalize(lines.map(line => line.text).join('\n'));
-    return profiles.filter(p => p.keywords.some(k => normalize(k) && plot.includes(normalize(k))))
+    return profiles.filter(p => p.enabled !== false && p.keywords.some(k => normalize(k) && plot.includes(normalize(k))))
         .map(({ name, keywords, kind = 'original', dna }, i) => ({ ref: 'C' + (i + 1), name, keywords, kind, dna }));
 }
 

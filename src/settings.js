@@ -1,3 +1,4 @@
+import { mountFilters, filterPanel } from './filter-ui.js';
 import { mountProfiles, profilePanel } from './profile-ui.js';
 import { mountQuota, quotaPanel } from './quota.js';
 import { builtinPreset } from './prompt.js';
@@ -6,7 +7,11 @@ import { mountPresets, presetPanel } from './preset-ui.js';
 
 export function initSettings(store) {
     const previous = store.stImage;
-    if (previous?.version === 4) return previous;
+    if (previous?.version === 4) {
+        previous.hidePlanning ??= true;
+        previous.regexRules ??= [];
+        return previous;
+    }
     if (previous?.version === 2) {
         // v0.2 persisted the actual preset text, including the untouched default.
         const old = previous.preset || '';
@@ -17,12 +22,12 @@ export function initSettings(store) {
         const old = previous.preset || '';
         const presets = [builtinPreset()];
         if (old.trim()) presets.push(preset('旧版自定义预设', [{ name: '原分镜预设', content: old, role: 'user' }]));
-        Object.assign(previous, { version: 4, presets, presetIndex: presets.length - 1 });
+        Object.assign(previous, { version: 4, hidePlanning: true, regexRules: [], presets, presetIndex: presets.length - 1 });
         delete previous.preset;
         return previous;
     }
     store.stImage = {
-        version: 4, profiles: [], refreshQuota: true, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
+        version: 4, hidePlanning: true, regexRules: [], profiles: [], refreshQuota: true, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
         llmUrl: '', llmKey: '', model: '', proxy: true, depth: 2, temperature: 0.5, tokens: 8192,
         naiUrl: 'https://image.novelai.net', naiKey: '', effort: 'medium', size: '832x1216', scale: 7, seed: 0,
         presets: [builtinPreset()], presetIndex: 0, notes: '', cast: '', style: previous?.style || 'best quality, amazing quality, very aesthetic',
@@ -171,6 +176,7 @@ const sections = [
             ${area('cast', '常驻补充设定 · 随角色档案发送')}
         </details>`],
     ['角色', 'address-book', profilePanel],
+    ['正则', 'filter', filterPanel],
     ['任务', 'list-check', `
         <strong>串行队列</strong><div data-tasks>暂无任务</div>
         <div class="sti-actions">
@@ -217,6 +223,7 @@ export function mountSettings(settings, actions) {
     document.querySelector('#extensions_settings2, #extensions_settings')?.append(launcher);
     const quota = mountQuota(panel, actions.quota);
     mountProfiles(panel, settings, actions, log);
+    mountFilters(panel, settings, actions);
     const clearModels = mountModels(panel, actions);
     const inputs = panel.querySelectorAll('[name]');
     for (const el of inputs) {
@@ -232,7 +239,7 @@ export function mountSettings(settings, actions) {
         if (el.type === 'number') el.onblur = () => { el.value = settings[el.name]; };
     }
     bind('close', () => panel.close());
-    bind('tasks', () => tab(5));
+    bind('tasks', () => tab(sections.findIndex(([label]) => label === '任务')));
     bind('manual', actions.manual);
     bind('test', actions.test);
     bind('stop', () => { actions.cancel(false); log('已请求停止当前任务'); });
