@@ -1,15 +1,28 @@
 import { mountFilters, filterPanel } from './filter-ui.js';
 import { mountProfiles, profilePanel } from './profile-ui.js';
 import { mountQuota, quotaPanel } from './quota.js';
-import { builtinPreset } from './prompt.js';
+import { builtinPreset, perspectiveGuidance, perspectiveName } from './prompt.js';
 import { preset, uniqueName } from './presets.js';
 import { mountPresets, presetPanel } from './preset-ui.js';
+
+// Only update the shipped v0.8.1 rule. The user's switch and other edits survive.
+function upgradePerspective(settings) {
+    const oldWords = '体内射精, 體內射精, 内射, 內射, 射在体内, 射入体内, 射进体内, 射在體內, 射入體內, 射進體內, creampie, internal ejaculation';
+    const next = builtinPreset().entries.find(e => e.name === perspectiveName);
+    for (const item of settings.presets) {
+        for (const rule of item.entries) {
+            if (rule.name !== perspectiveName || rule.content !== perspectiveGuidance ||
+                rule.triggerMode !== 'trigger' || rule.triggerWords !== oldWords || rule.andTriggerWords) continue;
+            Object.assign(rule, { content: next.content, triggerMode: 'always', triggerWords: '' });
+        }
+    }
+}
 
 function upgradeDirector(settings) {
     const next = builtinPreset();
     const library = settings.presets ??= [];
     // v0.8.0 shipped these same always-on entries without the experimental rule.
-    const prior = JSON.stringify(next.entries.filter(e => e.triggerMode === 'always'));
+    const prior = JSON.stringify(next.entries.filter(e => e.name !== perspectiveName));
     // v0.5–0.7 persisted complete copies of the editor's 11 default entries.
     // Match their serialized contents, including order, roles and switches.
     const index = library.findIndex(item => {
@@ -33,10 +46,15 @@ function upgradeDirector(settings) {
 
 export function initSettings(store) {
     const previous = store.stImage;
-    if (previous?.version === 6) return previous;
+    if (previous?.version === 7) return previous;
+    if (previous?.version === 6) {
+        upgradePerspective(previous);
+        previous.version = 7;
+        return previous;
+    }
     if (previous?.version === 4 || previous?.version === 5) {
         upgradeDirector(previous);
-        previous.version = 6;
+        previous.version = 7;
         previous.hidePlanning ??= true;
         previous.regexRules ??= [];
         return previous;
@@ -51,12 +69,12 @@ export function initSettings(store) {
         const old = previous.preset || '';
         const presets = [builtinPreset()];
         if (old.trim()) presets.push(preset('旧版自定义预设', [{ name: '原分镜预设', content: old, role: 'user' }]));
-        Object.assign(previous, { version: 6, hidePlanning: true, regexRules: [], presets, presetIndex: presets.length - 1 });
+        Object.assign(previous, { version: 7, hidePlanning: true, regexRules: [], presets, presetIndex: presets.length - 1 });
         delete previous.preset;
         return previous;
     }
     store.stImage = {
-        version: 6, hidePlanning: true, regexRules: [], profiles: [], refreshQuota: true, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
+        version: 7, hidePlanning: true, regexRules: [], profiles: [], refreshQuota: true, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
         llmUrl: '', llmKey: '', model: '', proxy: true, depth: 2, temperature: 0.5, tokens: 8192,
         naiUrl: 'https://image.novelai.net', naiKey: '', effort: 'medium', size: '832x1216', scale: 7, seed: 0,
         presets: [builtinPreset()], presetIndex: 0, notes: '', cast: '', style: previous?.style || 'best quality, amazing quality, very aesthetic',

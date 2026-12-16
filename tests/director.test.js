@@ -4,7 +4,7 @@ import { captionTags, sceneCaption } from '../src/captions.js';
 import { bindDNA, exampleDNA } from '../src/profiles.js';
 import { initSettings } from '../src/settings.js';
 import { storyContext } from '../src/story.js';
-import { compilePrompt } from '../src/prompt.js';
+import { compilePrompt, perspectiveGuidance } from '../src/prompt.js';
 import { novelRequest } from '../src/providers.js';
 
 const profiles = [
@@ -78,29 +78,26 @@ test('upgrading a customized preset retains every setting and only adds the new 
     assert.equal(initSettings(store).presets.length, 2);
 });
 
-test('experimental rule is limited to matching unfiltered plot words and can be toggled', () => {
+test('the experimental rule is present once without any keywords, unless switched off', () => {
     const settings = initSettings({});
     const rule = settings.presets[0].entries.find(e => e.name === '子宫透视 · 实验');
-    assert.equal(rule.triggerMode, 'trigger');
-    const plan = mes => compilePrompt(settings, storyContext([
-        { name: 'A', mes: '体内射精' }, { is_user: true, mes: '内射' }, { mes },
-    ], 2, 2, settings));
-    const hidden = plan('<planning>内射</planning>车站已关门。');
-    assert(!hidden.active.includes(rule));
-    assert(!hidden.messages[0].content.includes('x-ray'));
-    for (const word of ['体内射精', '內射', 'Creampie']) {
-        const result = plan(word);
+    assert.equal(rule.triggerMode, 'always');
+    assert.equal(rule.triggerWords, '');
+    const plan = mes => compilePrompt(settings, storyContext([{ mes }], 0, 0, settings));
+    for (const text of ['车站已关门。', '内射']) {
+        const result = plan(text);
         assert(result.active.includes(rule));
         assert.equal(result.messages[0].content.split('x-ray, uterus').length, 2);
+        assert(!result.messages[1].content.includes('x-ray'));
     }
     rule.enabled = false;
-    assert(!plan('体内射精').messages[0].content.includes('x-ray'));
+    assert(!plan('内射').messages[0].content.includes('x-ray'));
 });
 
 test('v0.8.0 upgrade preserves switches and user changes, with no duplicate experimental rule', () => {
     const old = initSettings({}).presets[0];
     old.name = '内置分镜 · V5 Full 2.0';
-    old.entries = old.entries.filter(e => e.triggerMode === 'always');
+    old.entries = old.entries.filter(e => e.name !== '子宫透视 · 实验');
     old.fixed.context = false;
     const custom = structuredClone(old);
     custom.entries[0].content = '自定义规则';
@@ -112,4 +109,29 @@ test('v0.8.0 upgrade preserves switches and user changes, with no duplicate expe
     assert.equal(upgraded.presets[1].fixed.context, false);
     assert.equal(upgraded.presets[1].entries.length, 15);
     assert.equal(initSettings(store).presets.length, 2);
+});
+
+test('v0.8.1 updates the old rule in place without resetting switches or custom triggers', () => {
+    const settings = initSettings({});
+    settings.version = 6;
+    const rules = settings.presets[0].entries;
+    const original = rules.find(e => e.name === '子宫透视 · 实验');
+    Object.assign(original, {
+        content: perspectiveGuidance,
+        triggerMode: 'trigger', triggerWords: '体内射精, 體內射精, 内射, 內射, 射在体内, 射入体内, 射进体内, 射在體內, 射入體內, 射進體內, creampie, internal ejaculation', enabled: false,
+    });
+    const custom = { ...original, triggerWords: '自定义' };
+    const edited = { ...original, content: '自定义说明' };
+    rules.push(custom, edited);
+    const store = { stImage: settings };
+    const next = initSettings(store);
+    assert.equal(original.enabled, false);
+    assert.equal(original.triggerMode, 'always');
+    assert.equal(original.triggerWords, '');
+    assert.equal(custom.triggerMode, 'trigger');
+    assert.equal(custom.triggerWords, '自定义');
+    assert.equal(edited.content, '自定义说明');
+    assert.equal(edited.triggerMode, 'trigger');
+    assert.equal(next.presets.length, 1);
+    assert.equal(initSettings(store).presets[0].entries.length, 17);
 });
