@@ -1,4 +1,5 @@
 import { overviewPanel, mountOverview } from './overview-ui.js';
+import { openGallery } from './gallery-ui.js';
 import { mountTasks, taskPanel } from './task-ui.js';
 import { logPanel, mountLog } from './log-ui.js';
 import { clearProgress, showDialog, toast } from './toast.js';
@@ -265,7 +266,9 @@ export function mountSettings(settings, actions) {
     const panel = document.createElement('dialog');
     panel.className = 'sti-dialog';
     panel.id = 'st-image';
-    panel.innerHTML = `<header><b>ST Image</b><span>剧情插图</span><button data-act="close" aria-label="关闭">×</button></header>
+    panel.innerHTML = `<header><b>ST Image</b><span>剧情插图</span>
+        <button data-act="gallery"><i class="fa-solid fa-images" aria-hidden="true"></i> 图库</button>
+        <button data-act="close" aria-label="关闭">×</button></header>
         <nav>${sections.map(([label, icon], i) => `<button data-tab="${i}"><i class="fa-solid fa-${icon}"></i>${label}</button>`).join('')}</nav>
         <main>${sections.map(([, , html]) => `<section>${html}</section>`).join('')}</main>
         <footer><span role="status">就绪</span><button data-act="tasks">任务 ›</button></footer>`;
@@ -312,6 +315,7 @@ export function mountSettings(settings, actions) {
     }
     mountOverview(panel, settings, actions.getContext);
     bind('close', () => panel.close());
+    bind('gallery', () => openGallery(actions.getContext, log));
     bind('tasks', () => tab(sections.findIndex(([label]) => label === '任务')));
     bind('manual', actions.manual);
     bind('test', actions.test);
