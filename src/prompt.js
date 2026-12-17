@@ -1,3 +1,4 @@
+import { resolveViewpoint, povEntries, povRules, povExample, povComposition } from './pov.js';
 import { sceneCaption } from './captions.js';
 import { activeEntries, preset } from './presets.js';
 import { bindDNA, exampleDNA, matchProfiles } from './profiles.js';
@@ -30,27 +31,33 @@ export function builtinPreset() {
     return preset('内置分镜 · V5 Full 2.1', rules.map(([name, content]) => ({ name, content, role: 'system' })));
 }
 
-function outputRules(profiles) {
+function outputRules(profiles, viewpoint) {
     const identity = profiles.length
-        ? 'matched_profiles 中只列候选档案。确认入镜的已知人物在 character_N 内写 <profile>C1</profile>，编号替换为对应 ref。按该人物实际入镜情况写 <visible>，可选 all（正面清晰）、none（局部无可辨识特征）或逗号分隔的 identity,face,eyes,nose,hair 子集。纯背影用 identity,hair。插件按此拼接档案，prompt 只补人物类型及当下可见衣着、表情、动作。未匹配者省略 profile 并按正文写可见外貌。'
+        ? `matched_profiles 中只列候选档案。确认入镜的已知人物在 character_N 内写 <profile>${profiles[0].ref}</profile>，编号替换为对应 ref。按该人物实际入镜情况写 <visible>，可选 all（正面清晰）、none（局部无可辨识特征）或逗号分隔的 identity,face,eyes,nose,hair 子集。纯背影用 identity,hair。插件按此拼接档案，prompt 只补人物类型及当下可见衣着、表情、动作。未匹配者省略 profile 并按正文写可见外貌。`
         : '本轮没有匹配档案，按正文写可见外貌，不输出 profile 编号。';
     const first = profiles.length ? '<profile>C1</profile><visible>identity,hair</visible>' : '';
     const second = profiles.length > 1 ? '<profile>C2</profile><visible>all</visible>' : '';
-    const contract = `以下为输出协议。只输出完整 XML，不带解释或代码围栏。每个 image 的 paragraph 写正文行号数字，regex 逐字摘录该行连续 8–15 字（短行用全句），不含编号。title_styled 是简短中文标题。在 prompts 的 main_action 写一条独立可读的英文核心动作描述，在 scene_composition 写人数和公共构图。插件将两者合并。按实际人数增减 character_N。XML 文本中的 & 和 < 要转义。
-双人互动格式示例，仅示意节点和动作归属，不固定人物数量：
+    const contract = `以下为输出协议。只输出完整 XML，不带解释或代码围栏。每个 image 的 paragraph 写正文行号数字，regex 逐字摘录该行连续 8–15 字（短行用全句），不含编号。title_styled 是简短中文标题。在 prompts 的 main_action 写一条独立可读的英文核心动作描述，在 scene_composition 写人数和公共构图。插件将两者合并。按实际人数增减 character_N。XML 文本中的 & 和 < 要转义。`;
+    if (viewpoint) {
+        return [povRules, contract, povExample(profiles[0]), identity].join('\n\n');
+    }
+    const example = `双人互动格式示例，仅示意节点和动作归属，不固定人物数量：
 <images><image><paragraph>2</paragraph><regex>她把信递给了站长</regex><title_styled>转交信件</title_styled><prompts>
 <main_action>A traveler on the left hands a letter to the stationmaster on the right.</main_action>
 <scene_composition>1girl, 1boy, medium shot, train platform, evening light</scene_composition>
 <character_1>${first}<prompt>girl, back to viewer, navy coat, extending a letter</prompt></character_1>
 <character_2>${second}<prompt>boy, station uniform, facing left, reaching to accept the letter</prompt></character_2>
 </prompts></image></images>`;
-    return contract + '\n\n' + identity;
+    return contract + '\n' + example + '\n\n' + identity;
 }
 
-export function compilePrompt(config, { lines, history, user }) {
+export function compilePrompt(config, { lines, history, user }, player, speaker) {
     const { entries, fixed } = config.presets[config.presetIndex];
-    const active = activeEntries(entries, lines);
-    const profiles = fixed.cast ? matchProfiles(config.profiles, lines) : [];
+    const selected = activeEntries(entries, lines);
+    const matched = fixed.cast ? matchProfiles(config.profiles, lines) : [];
+    const viewpoint = resolveViewpoint(config, matched, fixed.context ? player : undefined, speaker);
+    const profiles = viewpoint ? matched.filter(p => p.ref !== viewpoint.ref) : matched;
+    const active = viewpoint ? povEntries(selected, builtinPreset().entries) : selected;
     const plot = lines.map(({ text }, i) => `[P${i + 1}] ${text}`).join('\n');
     const requirements = [fixed.notes && config.notes, `本轮最多 ${config.count} 张。按正文顺序，各镜头挑选不同的原文定位片段。`].filter(Boolean).join('\n');
     const context = fixed.context ? [history, user && '本轮玩家输入：' + user].filter(Boolean).join('\n') : '';
@@ -81,14 +88,16 @@ export function compilePrompt(config, { lines, history, user }) {
     const boundary = expanded.findIndex(m => m.role !== 'system');
     const end = boundary < 0 ? expanded.length : boundary;
     for (const m of expanded.slice(0, end)) append(m.role, m.content);
-    append('system', outputRules(profiles));
+    append('system', outputRules(profiles, viewpoint));
     for (const m of expanded.slice(end)) append(m.role, m.content);
     if (!used.has('上下文')) append('user', context);
     if (!used.has('角色启用列表')) append('user', cast);
     if (!used.has('正文')) append('user', '<Original_Plot>\n' + plot + '\n</Original_Plot>');
     if (!used.has('用户需求')) append('user', requirements);
+    if (viewpoint) append('user', '视角资料：' + JSON.stringify(viewpoint) +
+        '\n所有分镜固定从 name 的双眼看出去，逐镜保留 pov，不把观察者当作镜头前的独立人物。');
     append('user', `按以上正文返回 XML，本轮上限 ${config.count} 张。`);
-    return { messages, profiles, active };
+    return { messages, profiles, active, viewpoint };
 }
 
 // Treat the legacy "regex" field as literal text, never an executable pattern.
@@ -103,11 +112,13 @@ export function locateShot(lines, paragraph, quote) {
     return matches[0];
 }
 
-export function parsePlan(raw, lines, limit, profiles = []) {
+export function parsePlan(raw, lines, limit, profiles = [], viewpoint = null) {
     const xml = raw.replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '').match(/<images>[\s\S]*?<\/images>/i)?.[0];
+    if (!xml && viewpoint && /^\s*<images\s*\/>\s*$/i.test(raw)) return [];
     if (!xml || /<!DOCTYPE/i.test(xml)) throw new Error('LLM 未返回完整的 <images>，请查看日志或增加输出长度');
     const doc = new DOMParser().parseFromString(xml.replace(/&(?!(?:amp|quot|apos|lt|gt|#\d+|#x[\da-f]+);)/gi, '&amp;'), 'application/xml');
     if (doc.querySelector('parsererror')) throw new Error('分镜 XML 格式错误，请查看日志');
+    if (viewpoint && /^<images>\s*<\/images>$/i.test(xml)) return [];
     const read = (node, tag) => node.querySelector(tag)?.textContent.trim() || '';
     const shots = [];
     const seen = new Set();
@@ -115,16 +126,24 @@ export function parsePlan(raw, lines, limit, profiles = []) {
         const index = locateShot(lines, read(image, 'paragraph'), read(image, 'regex'));
         const composition = read(image, 'scene_composition');
         if (!composition) throw new Error('分镜缺少 scene_composition，未改动正文');
-        const scene = sceneCaption(composition, read(image, 'main_action'));
         const characters = [];
+        let slot = 0, droppedViewer = false;
         for (const node of image.querySelector('prompts')?.children ?? []) {
             if (!/^character_\d+$/.test(node.tagName)) continue;
             const prompt = read(node, 'prompt');
-            if (!prompt || node.tagName !== 'character_' + (characters.length + 1) || characters.length >= 5) {
+            slot++;
+            if (!prompt || node.tagName !== 'character_' + slot || slot > 5) {
                 throw new Error('分镜角色缺少描述、编号不连续或超过五人');
             }
-            characters.push({ prompt: bindDNA(profiles, read(node, 'profile'), prompt, read(node, 'visible')), uc: read(node, 'uc') });
+            const ref = read(node, 'profile');
+            if (viewpoint?.ref && ref.toUpperCase() === viewpoint.ref) {
+                droppedViewer = true;
+                continue;
+            }
+            characters.push({ prompt: bindDNA(profiles, ref, prompt, read(node, 'visible')), uc: read(node, 'uc') });
         }
+        const framing = viewpoint ? povComposition(composition, characters, droppedViewer) : composition;
+        const scene = sceneCaption(framing, read(image, 'main_action'));
         if (!scene) throw new Error('分镜缺少 scene_composition，未改动正文');
         const key = JSON.stringify([index, scene, characters]);
         if (seen.has(key)) continue;

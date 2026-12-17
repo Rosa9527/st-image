@@ -153,7 +153,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
     }
 
     function enqueue(id, { auto = false, edit, floor = false } = {}) {
-        const { chatId, chat, getRequestHeaders, uuidv4 } = getContext();
+        const { chatId, chat, getRequestHeaders, uuidv4, name1 } = getContext();
         const message = chat[id];
         const skip = text => { if (!auto) ui.log(text, true); };
         if (!chatId || !(floor || edit ? isStory(message) : reply(message))) return skip('请先打开含角色回复的聊天');
@@ -191,15 +191,25 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 if (!current()) return;
                 if (!story.lines.length) return skip('过滤后没有可分析的正文');
                 if (auto && story.lines.reduce((sum, line) => sum + line.text.length, 0) < config.minimum) return;
+                let plan;
+                try { plan = compilePrompt(config, story, name1, message.name); }
+                catch (e) { ui.log(e.message, true); return; }
+                const { profiles, messages, viewpoint } = plan;
                 if (config.autoDraw) validateNovel(config);
                 status('LLM 正在分析剧情', '…');
-                const { profiles, messages } = compilePrompt(config, story);
+                if (viewpoint) ui.log(name + ' · 第一人称 · ' + viewpoint.name);
                 if (profiles.length) ui.log(name + ' · 命中角色 ' + profiles.map(p => p.name).join('、'));
                 notify(`第 ${id} 楼 · LLM 正在分析剧情`, 'progress');
                 const raw = await analyze(config, messages, timeout(), getRequestHeaders);
                 if (!current()) return;
                 ui.result(raw);
-                shots = parsePlan(raw, story.lines, config.count, profiles).map(s => ({ ...s, id: uuidv4() }));
+                shots = parsePlan(raw, story.lines, config.count, profiles, viewpoint).map(s => ({ ...s, id: uuidv4() }));
+                if (!shots.length) {
+                    const note = `第 ${id} 楼 · 「${viewpoint.name}」的视野内没有可画场景，已跳过`;
+                    ui.log(note);
+                    notify(note);
+                    return;
+                }
                 text = insertShots(text, story.lines, shots);
                 await publish(id, message, swipe, text);
                 if (!current()) return;

@@ -1,4 +1,4 @@
-import { overviewPanel, mountStepper } from './overview-ui.js';
+import { overviewPanel, mountOverview } from './overview-ui.js';
 import { mountTasks, taskPanel } from './task-ui.js';
 import { logPanel, mountLog } from './log-ui.js';
 import { clearProgress, showDialog, toast } from './toast.js';
@@ -52,7 +52,6 @@ const defaultTokens = 20000;
 
 export function initSettings(store) {
     const previous = store.stImage;
-    if (previous?.version === 8) return previous;
     if (previous?.version === 6) {
         upgradePerspective(previous);
         previous.version = 7;
@@ -80,12 +79,17 @@ export function initSettings(store) {
         // Older versions stored the default even when the user never edited it.
         if (previous.tokens == null || previous.tokens === 8192) previous.tokens = defaultTokens;
         previous.version = 8;
+    }
+    if (previous?.version === 8) {
+        previous.povEnabled ??= false;
+        previous.povName ??= '';
         return previous;
     }
     store.stImage = {
         version: 8, hidePlanning: true, regexRules: [], profiles: [], refreshQuota: true, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
         llmUrl: '', llmKey: '', model: '', proxy: true, depth: 2, temperature: 0.5, tokens: defaultTokens,
         naiUrl: 'https://image.novelai.net', naiKey: '', effort: 'medium', size: '832x1216', scale: 7, seed: 0,
+        povEnabled: false, povName: '',
         presets: [builtinPreset()], presetIndex: 0, notes: '', cast: '', style: previous?.style || 'best quality, amazing quality, very aesthetic',
         negative: 'lowres, blurry, bad anatomy, watermark, jpeg artifacts',
         position: null, legacy: previous,
@@ -285,7 +289,7 @@ export function mountSettings(settings, actions) {
         };
         if (el.type === 'number') el.onblur = () => { el.value = settings[el.name]; };
     }
-    mountStepper(panel);
+    mountOverview(panel, settings, actions.getContext);
     bind('close', () => panel.close());
     bind('tasks', () => tab(sections.findIndex(([label]) => label === '任务')));
     bind('manual', actions.manual);

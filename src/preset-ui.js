@@ -116,17 +116,18 @@ function editor(data, commit) {
     $('title').focus();
 }
 
-async function showPreview(settings, { chat }) {
+async function showPreview(settings, { chat, name1 }) {
     const id = chat.findLastIndex(reply);
     const sample = id < 0;
     const story = sample ? await prepareStory([{ mes: '晨雾慢慢漫过港口，旅客提着行李箱回头。' }], 0, settings)
         : await prepareStory(chat, id, settings);
     if (!story.lines.length) throw new Error('过滤后没有可分析的正文，不会发起请求');
-    const { active, messages, profiles } = compilePrompt(settings, story);
+    const { active, messages, profiles, viewpoint } = compilePrompt(settings, story, name1, chat[id]?.name);
     const box = modal('分镜请求预览', '<div class="sti-preview"><small></small></div>');
     const view = box.querySelector('.sti-preview');
     view.querySelector('small').textContent = (sample ? '示例剧情' : '第 ' + id + ' 楼') +
-        ' · 生效 ' + active.length + ' 条 · 命中 ' + profiles.length + ' 个角色 · 仅本地预览';
+        ' · 生效 ' + active.length + ' 条 · 命中 ' + profiles.length + ' 个角色' +
+        (viewpoint ? ' · 第一人称 · ' + viewpoint.name : '') + ' · 仅本地预览';
     const details = document.createElement('details');
     const summary = document.createElement('summary');
     summary.textContent = '查看本轮生效的条目';

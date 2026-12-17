@@ -449,3 +449,18 @@ test('a cancelled request settling with an error does not block the next task', 
     assert.equal(worker.notices.at(-1).text, 'LLM 连接成功');
     assert.deepEqual(worker.calls, []);
 });
+
+test('missing POV name skips analysis without billing or pausing and does not block existing shots', async () => {
+    const settings = { ...initSettings({}), povEnabled: true, povName: '   ', enabled: true, interval: 0 };
+    let requests = 0;
+    const worker = setup({ settings, analyze: async () => { requests++; } });
+    worker.message.mes = plot;
+    worker.context.chat.push({ mes: marked });
+    worker.enqueue(0, { auto: true });
+    worker.enqueue(1);
+    await worker.done;
+    assert.equal(requests, 0);
+    assert.equal(worker.state.paused, false);
+    assert.match(worker.calls[0], /视角人物/);
+    assert.equal(worker.calls.filter(c => c === 'upload').length, 2);
+});

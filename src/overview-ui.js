@@ -10,6 +10,16 @@ export const overviewPanel = `
     <div class="sti-quick">
         ${switchRow('enabled', 'wand-magic-sparkles', '自动分析剧情', '角色回复后生成分镜提示词')}
         ${switchRow('autoDraw', 'image', '自动生成图片', '插入分镜后按顺序逐张绘制')}
+        <div class="sti-quick-row sti-pov">
+            <i class="fa-solid fa-eye" aria-hidden="true"></i>
+            <div>
+                <label for="sti-pov"><b>第一人称模式</b><small>从指定人物的视角生成新分镜</small></label>
+                <input type="text" id="sti-viewer-name" name="povName" maxlength="64" list="sti-viewers" autocomplete="off"
+                    aria-label="视角人物" placeholder="视角人名" hidden>
+                <datalist id="sti-viewers"></datalist>
+            </div>
+            <input type="checkbox" id="sti-pov" name="povEnabled" aria-label="第一人称模式" aria-controls="sti-viewer-name">
+        </div>
         <div class="sti-quick-row">
             <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
             <label for="sti-count"><b>每轮插图上限</b><small>1–10 张</small></label>
@@ -30,8 +40,29 @@ export const overviewPanel = `
         <i class="fa-solid fa-play" aria-hidden="true"></i> 分析最新剧情 / 续画
     </button>`;
 
+export function mountOverview(panel, settings, getContext) {
+    mountStepper(panel);
+    const toggle = panel.querySelector('#sti-pov');
+    const name = panel.querySelector('#sti-viewer-name');
+    const hints = panel.querySelector('#sti-viewers');
+    function sync() {
+        name.hidden = !toggle.checked;
+        name.required = toggle.checked;
+        panel.querySelector('.sti-pov small').hidden = toggle.checked;
+    }
+    toggle.addEventListener('change', () => {
+        sync();
+        if (toggle.checked && !name.value.trim()) name.focus();
+    });
+    name.addEventListener('focus', () => {
+        const names = new Set([getContext().name1, ...settings.profiles.filter(p => p.enabled !== false).map(p => p.name)]);
+        hints.replaceChildren(...[...names].filter(Boolean).map(value => new Option(value, value)));
+    });
+    sync();
+}
+
 // Route stepper changes through the same validation and save path as typed input.
-export function mountStepper(panel) {
+function mountStepper(panel) {
     const count = panel.querySelector('#sti-count');
     const less = panel.querySelector('[data-less]');
     const more = panel.querySelector('[data-more]');
