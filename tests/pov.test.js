@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { initSettings } from '../src/settings.js';
 import { compilePrompt } from '../src/prompt.js';
-import { povComposition, resolveViewpoint } from '../src/pov.js';
+import { povComposition, povPerson, resolveViewpoint, viewerCaption } from '../src/pov.js';
 import { novelRequest } from '../src/providers.js';
 import { sceneCaption } from '../src/captions.js';
 import { marker, readShots } from '../src/story.js';
@@ -34,7 +34,7 @@ test('POV is opt-in and switching it off restores the exact regular prompt, even
     assert.equal(initSettings(store).povName, '林雾');
 });
 
-test('the viewer stays out of character layers while the other actor keeps the correct profile number', () => {
+test('the viewer portrait stays out of matched profiles while the other actor keeps the correct profile number', () => {
     const { profiles, messages, viewpoint } = compilePrompt(settings(), story);
     assert.deepEqual(profiles.map(p => p.ref), ['C2']);
     assert.equal(viewpoint.ref, 'C1');
@@ -118,4 +118,51 @@ test('POV uses the entered name directly without a metadata block or a field glo
     const normal = compilePrompt(config, story).messages.at(-1).content;
     assert.match(normal, /镜头归属【】/);
     assert.doesNotMatch(normal, /杨天晓|视角人物|所有分镜固定从/);
+});
+
+test('a participating viewer has a partial layer, not a portrait or a forced male identity', () => {
+    const config = settings();
+    config.profiles[0].dna = { identity: 'woman, late 20s', hair: 'silver hair' };
+    const { messages, viewpoint } = compilePrompt(config, story);
+    assert.equal(viewpoint.type, 'girl');
+    assert.match(messages[0].content, /<character_2><viewer>true<\/viewer>/);
+    assert.match(messages[0].content, /target#foot massage/);
+    assert.match(messages[0].content, /source#foot massage/);
+    assert.match(messages.at(-1).content, /该层类型为 girl.*纯旁观时省略/);
+    assert.doesNotMatch(JSON.stringify(messages), /观察者永远不建|silver hair/);
+    assert.equal(viewerCaption('boy, pov, hands only, out of frame, portrait, full body, solo, holding a ticket', viewpoint),
+        'girl, pov, out of frame, hands only, holding a ticket');
+    assert.equal(viewerCaption('hands only', {}), 'other, pov, out of frame, hands only');
+    assert.equal(viewerCaption('man, hands only', {}), 'boy, pov, out of frame, hands only');
+});
+
+test('recount a POV interaction and retain independent roles and local negatives after saving and resuming', () => {
+    const characters = [
+        { prompt: povPerson("woman, late 20s, target#foot massage, her right leg extended toward the viewer, applying eyeliner"), uc: "massaging another person's foot" },
+        { prompt: viewerCaption("man, hands only, source#foot massage, holding the woman's right foot", {}), uc: 'full body' },
+    ];
+    const composition = povComposition('1woman, solo, pov, pov hands, 2people, seated woman, mirror', characters, false);
+    const scene = sceneCaption(composition, "The viewer massages the woman's right foot.");
+    const [shot] = readShots(marker({ id: crypto.randomUUID(), title: '描妆', scene, characters }));
+    const { input, parameters } = novelRequest(initSettings({}), shot);
+    assert.match(input, /1girl, 1boy/);
+    assert.doesNotMatch(input, /1woman|solo|2people|source#|target#/);
+    assert.match(input, /pov hands/);
+    const positive = parameters.v4_prompt.caption.char_captions.map(c => c.char_caption);
+    const negative = parameters.v4_negative_prompt.caption.char_captions.map(c => c.char_caption);
+    assert.match(positive[0], /^girl, late 20s, target#.*her right leg.*applying eyeliner/);
+    assert.match(positive[1], /^boy, pov, out of frame, hands only, source#/);
+    assert.deepEqual(positive, parameters.characterPrompts.map(c => c.prompt));
+    assert.deepEqual(negative, characters.map(c => c.uc));
+    assert.doesNotMatch(parameters.negative_prompt, /massaging/);
+});
+
+test('spectating does not add an actor and two same-type participants share one count', () => {
+    assert.equal(povPerson('girl, woman, late 20s, reading'), 'girl, late 20s, reading');
+    assert.equal(povPerson('black hair, man, waving'), 'boy, black hair, waving');
+    const subject = { prompt: 'girl, holding a mirror' };
+    assert.equal(povComposition('1woman, solo, parlor', [subject]), 'pov, 1girl, parlor');
+    assert.equal(povComposition('1woman, 1man, parlor', [subject, { prompt: 'girl, pov, hands only' }]), 'pov, 2girls, parlor');
+    const ordinary = compilePrompt({ ...settings(), povEnabled: false }, story);
+    assert.doesNotMatch(JSON.stringify(ordinary.messages), /<viewer>|source#foot massage|target#foot massage/);
 });

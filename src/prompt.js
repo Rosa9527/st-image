@@ -1,4 +1,4 @@
-import { resolveViewpoint, povEntries, povRules, povExample, povComposition } from './pov.js';
+import { resolveViewpoint, povEntries, povRules, povExample, povComposition, povPerson, viewerCaption } from './pov.js';
 import { sceneCaption } from './captions.js';
 import { activeEntries, preset } from './presets.js';
 import { bindDNA, exampleDNA, matchProfiles } from './profiles.js';
@@ -94,7 +94,10 @@ export function compilePrompt(config, { lines, history, user }) {
     if (!used.has('角色启用列表')) append('user', cast);
     if (!used.has('正文')) append('user', '<Original_Plot>\n' + plot + '\n</Original_Plot>');
     if (!used.has('用户需求')) append('user', requirements);
-    if (viewpoint) append('user', `所有分镜固定从${viewpoint.name}的双眼看出去，逐镜保留 pov，不把观察者当作镜头前的独立人物。取景有纵深时，在 scene_composition 写清从哪端看向哪端、什么在近处、什么在远处。`);
+    if (viewpoint) {
+        const type = viewpoint.type ? `，该层类型为 ${viewpoint.type}` : '';
+        append('user', `所有分镜固定从${viewpoint.name}的双眼看出去，逐镜保留 pov。观察者局部入镜参与互动时，单列 <viewer>true</viewer> 的 character_N${type}，只画可见局部。纯旁观时省略该层。逐人核对谁在做、谁在承受、接触部位属于谁，把关系写进双方的 prompt。取景有纵深时，在 scene_composition 写清从哪端看向哪端、什么在近处、什么在远处。`);
+    }
     append('user', `按以上正文返回 XML，本轮上限 ${config.count} 张。`);
     return { messages, profiles, active, viewpoint };
 }
@@ -126,7 +129,7 @@ export function parsePlan(raw, lines, limit, profiles = [], viewpoint = null) {
         const composition = read(image, 'scene_composition');
         if (!composition) throw new Error('分镜缺少 scene_composition，未改动正文');
         const characters = [];
-        let slot = 0, droppedViewer = false;
+        let slot = 0, droppedViewer = false, hasViewer = false;
         for (const node of image.querySelector('prompts')?.children ?? []) {
             if (!/^character_\d+$/.test(node.tagName)) continue;
             const prompt = read(node, 'prompt');
@@ -135,11 +138,19 @@ export function parsePlan(raw, lines, limit, profiles = [], viewpoint = null) {
                 throw new Error('分镜角色缺少描述、编号不连续或超过五人');
             }
             const ref = read(node, 'profile');
+            const uc = read(node, 'uc');
+            if (viewpoint && /^(true|1|yes)$/i.test(read(node, 'viewer'))) {
+                if (hasViewer) throw new Error('同一分镜出现了多个视角人物，请重新分析');
+                hasViewer = true;
+                characters.push({ prompt: viewerCaption(prompt, viewpoint), uc });
+                continue;
+            }
             if (viewpoint?.ref && ref.toUpperCase() === viewpoint.ref) {
                 droppedViewer = true;
                 continue;
             }
-            characters.push({ prompt: bindDNA(profiles, ref, prompt, read(node, 'visible')), uc: read(node, 'uc') });
+            const description = bindDNA(profiles, ref, prompt, read(node, 'visible'));
+            characters.push({ prompt: viewpoint ? povPerson(description) : description, uc });
         }
         const framing = viewpoint ? povComposition(composition, characters, droppedViewer) : composition;
         const scene = sceneCaption(framing, read(image, 'main_action'));
