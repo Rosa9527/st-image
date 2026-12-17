@@ -1,3 +1,4 @@
+import { overviewPanel, mountStepper } from './overview-ui.js';
 import { mountTasks, taskPanel } from './task-ui.js';
 import { logPanel, mountLog } from './log-ui.js';
 import { clearProgress, showDialog, toast } from './toast.js';
@@ -177,19 +178,7 @@ const field = (name, label, attrs = '') => `<label>${label}<input name="${name}"
 const area = (name, label, rows = 3) => `<label>${label}<textarea name="${name}" rows="${rows}"></textarea></label>`;
 const toggle = (name, label) => `<label class="sti-toggle">${label}<input type="checkbox" name="${name}"></label>`;
 const sections = [
-    ['总览', 'house', `
-        ${toggle('enabled', '自动分析角色新回复')}
-        ${toggle('autoDraw', '插入分镜后自动绘制')}
-        <div class="sti-grid">
-            ${field('count', '每轮上限 · 张', 'type="number" min="1" max="10"')}
-            ${field('minimum', '最短正文 · 字', 'type="number" min="0" max="50000"')}
-            ${field('interval', '生图间隔 · 秒', 'type="number" min="0" max="120" step="0.5"')}
-            ${field('depth', '额外历史 · 条', 'type="number" min="0" max="20"')}
-        </div>
-        ${area('notes', '本轮选镜偏好', 2)}
-        <small>手动分析不受开关和字数限制。已有分镜时，只补画缺失的图片。</small>
-        <button data-act="manual" class="sti-primary"><i class="fa-solid fa-wand-magic-sparkles"></i> 分析最新剧情 / 续画</button>
-        ${quotaPanel}`],
+    ['总览', 'house', overviewPanel],
     ['LLM', 'pen-nib', `
         <strong>剧情分析 · Chat Completions</strong>
         ${field('llmUrl', 'API 地址', 'placeholder="https://api.example.com/v1"')}
@@ -205,16 +194,25 @@ const sections = [
             ${field('temperature', '温度', 'type="number" min="0" max="2" step="0.1"')}
             ${field('tokens', '最大输出 Token', 'type="number" min="256" max="65536"')}
         </div>
-        <button data-act="test">测试 LLM 连接</button>`],
+        <button data-act="test">测试 LLM 连接</button>
+        <strong>剧情分析范围</strong>
+        <div class="sti-grid">
+            ${field('minimum', '最短正文 · 字', 'type="number" min="0" max="50000"')}
+            ${field('depth', '额外历史 · 条', 'type="number" min="0" max="20"')}
+        </div>
+        <small>最短正文只限制自动分析。额外历史用于补充前文，设为 0 时仍会附上本轮玩家输入。</small>`],
     ['NovelAI', 'palette', `
         <strong>NovelAI Diffusion V5 Full</strong>
         ${field('naiUrl', 'NovelAI 地址')}
         ${field('naiKey', '访问令牌', 'type="password" autocomplete="off"')}
         ${quotaPanel}
         ${toggle('refreshQuota', '每张保存后刷新额度')}
-        <label>质量档位<select name="effort">
-            <option value="medium">Medium · 14 步</option><option value="high">High · 23 步</option>
-        </select></label>
+        <div class="sti-grid">
+            <label>质量档位<select name="effort">
+                <option value="medium">Medium · 14 步</option><option value="high">High · 23 步</option>
+            </select></label>
+            ${field('interval', '生图间隔 · 秒', 'type="number" min="0" max="120" step="0.5"')}
+        </div>
         <label>画幅<select name="size">
             <option value="832x1216">竖幅 · 832 × 1216</option>
             <option value="1216x832">横幅 · 1216 × 832</option>
@@ -287,6 +285,7 @@ export function mountSettings(settings, actions) {
         };
         if (el.type === 'number') el.onblur = () => { el.value = settings[el.name]; };
     }
+    mountStepper(panel);
     bind('close', () => panel.close());
     bind('tasks', () => tab(sections.findIndex(([label]) => label === '任务')));
     bind('manual', actions.manual);

@@ -1,4 +1,8 @@
 export const taskPanel = `
+    <div class="sti-manual">
+        <button data-act="manual" class="sti-primary"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> 分析最新剧情 / 续画</button>
+        <small>手动分析不受自动分析开关和字数限制。已有分镜时只补画缺图。</small>
+    </div>
     <div class="sti-row sti-task-heading">
         <strong>串行队列 <small data-task-count>0</small></strong>
         <button data-act="cancel" disabled><i class="fa-solid fa-stop" aria-hidden="true"></i> 全部停止</button>
