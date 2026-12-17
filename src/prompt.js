@@ -95,7 +95,7 @@ export function compilePrompt(config, { lines, history, user }, player, speaker)
     if (!used.has('正文')) append('user', '<Original_Plot>\n' + plot + '\n</Original_Plot>');
     if (!used.has('用户需求')) append('user', requirements);
     if (viewpoint) append('user', '视角资料：' + JSON.stringify(viewpoint) +
-        '\n所有分镜固定从 name 的双眼看出去，逐镜保留 pov，不把观察者当作镜头前的独立人物。');
+        '\n所有分镜固定从 name 的双眼看出去，逐镜保留 pov，不把观察者当作镜头前的独立人物。取景有纵深时，在 scene_composition 写清从哪端看向哪端、什么在近处、什么在远处。');
     append('user', `按以上正文返回 XML，本轮上限 ${config.count} 张。`);
     return { messages, profiles, active, viewpoint };
 }

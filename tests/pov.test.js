@@ -91,3 +91,19 @@ test('POV framing survives saving and resuming with the switch off, preserving l
     assert.equal(request.parameters.v4_prompt.caption.base_caption, request.input);
     assert.equal(povComposition('quiet room, moonlight', [], false), 'pov, quiet room, moonlight');
 });
+
+test('spatial guidance appears only in POV requests and reaches the final turn even with notes disabled', () => {
+    const config = settings();
+    config.presets[0].fixed.notes = false;
+    const sample = { lines: [{ text: '林雾坐在船尾，望向船头的灯。' }] };
+    const { messages } = compilePrompt(config, sample);
+    const system = messages[0].content;
+    assert.match(system, /区分主体朝向、动作方向与观察方向/);
+    assert.match(system, /stern toward the bow.*bow toward the stern/);
+    assert.match(system, /<scene_composition>pov,.*foreground.*stationmaster behind the letter/);
+    assert.doesNotMatch(system, /从画面下缘进入|hand reaches up from the lower edge/);
+    assert.match(messages.at(-1).content, /scene_composition.*近处.*远处/);
+    config.povEnabled = false;
+    const regular = compilePrompt(config, sample).messages.map(m => m.content).join('\n');
+    assert.doesNotMatch(regular, /空间与透视方向|stern toward the bow|从哪端看向哪端/);
+});
