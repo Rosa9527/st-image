@@ -1,3 +1,4 @@
+import { logPanel, mountLog } from './log-ui.js';
 import { clearProgress, showDialog, toast } from './toast.js';
 import { mountFilters, filterPanel } from './filter-ui.js';
 import { mountProfiles, profilePanel } from './profile-ui.js';
@@ -239,9 +240,7 @@ const sections = [
             <button data-act="resume" class="sti-primary" hidden>恢复队列</button>
         </div>
         <small>停止后将丢弃正在生成的结果，等待请求结束。失败时队列暂停，确认服务端未在生成后再恢复。回到总览可续画未完成的镜头。</small>`],
-    ['日志', 'clock-rotate-left', `
-        <strong>最近活动</strong><div data-log></div>
-        <details><summary>上次 LLM 原始输出</summary><pre data-raw></pre></details>`],
+    ['日志', 'clock-rotate-left', logPanel],
 ];
 
 export function mountSettings(settings, actions) {
@@ -309,11 +308,13 @@ export function mountSettings(settings, actions) {
     mountPresets(panel, settings, actions, log);
     let last = '就绪';
     let pausedState = false;
+    const history = mountLog(panel, () => {
+        last = '就绪';
+        if (pausedState) status.textContent = '请在任务页恢复队列';
+        else if (!fab.classList.contains('busy')) status.textContent = last;
+    });
     function log(text, failed = false) {
-        const row = document.createElement('div');
-        row.textContent = new Date().toLocaleTimeString() + '  ' + text;
-        $('[data-log]').prepend(row);
-        if ($('[data-log]').childElementCount > 60) $('[data-log]').lastChild.remove();
+        history.append(text, failed);
         status.textContent = last = text;
         if (failed) toast(text, 'error');
     }
@@ -340,7 +341,7 @@ export function mountSettings(settings, actions) {
         $('[data-tasks]').textContent = list.join('\n') || '暂无等待任务';
     }
     queue({ active: null, pending: [], paused: false });
-    return { queue, log, toast, edit, quota, result: text => { $('[data-raw]').textContent = text; } };
+    return { queue, log, toast, edit, quota, result: history.result };
 }
 
 function edit(shot, saved, submit) {

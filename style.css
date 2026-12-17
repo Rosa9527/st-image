@@ -131,7 +131,6 @@ dialog.sti-dialog {
 .sti-dialog .sti-primary:hover { background: #b8f2da; }
 .sti-dialog .sti-actions { flex-wrap: wrap; gap: 8px; }
 .sti-dialog pre, .sti-dialog [data-tasks], .sti-dialog [data-log] { white-space: pre-wrap; overflow-wrap: anywhere; }
-.sti-dialog [data-log] div { padding: 7px 0; border-bottom: 1px solid var(--sti-line); }
 .sti-dialog summary { cursor: pointer; color: var(--sti-mint); }
 .mes_text .sti-frame {
     display: flex;
@@ -390,4 +389,78 @@ dialog.sti-dialog {
 }
 @keyframes sti-toast-in {
     from { opacity: 0; transform: translateY(-6px); }
+}
+
+/* Keep both controls in reach when a long response and a full log are present. */
+.sti-dialog section:has(.sti-output) {
+    height: 100%;
+    box-sizing: border-box;
+    grid-template-rows: max-content max-content minmax(84px, 1fr);
+    row-gap: 10px;
+}
+.sti-dialog .sti-output {
+    background: #10181c;
+    border: 1px solid #39514f;
+    border-radius: 12px;
+    overflow: hidden;
+}
+.sti-dialog .sti-output .sti-row { background: #1a2c2d; padding: 6px 9px; }
+.sti-dialog .sti-output button, .sti-dialog .sti-log-heading button {
+    font-size: 13px;
+    white-space: nowrap;
+    min-height: 34px;
+}
+.sti-dialog .sti-output [data-output-toggle] {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex: 1;
+    padding: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--sti-mint);
+    background: transparent;
+    border: 0;
+}
+.sti-output [data-output-toggle] i { font-size: 11px; }
+.sti-output [aria-expanded=false] i { transform: rotate(-90deg); }
+.sti-dialog [data-raw] {
+    margin: 0;
+    padding: 12px 15px;
+    max-height: min(26dvh, 220px, 65dvh - 260px);
+    overflow: auto;
+    box-sizing: border-box;
+    color: #dae6e1;
+    font: 13px/1.65 ui-monospace, monospace;
+    user-select: text;
+}
+.sti-dialog [data-raw]:empty::before { content: '暂无分镜输出'; color: var(--sti-mute); }
+.sti-dialog .sti-log-heading { margin-top: 5px; }
+.sti-dialog .sti-log-heading strong { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.sti-dialog [data-log-count] { background: #2b383c; border-radius: 8px; padding: 1px 7px; font-size: 12px; }
+.sti-dialog [data-clear-log] { color: #ffc0b6; }
+.sti-dialog [data-clear-log]:hover:enabled { background: #ff908117; border-color: #8d5954; }
+.sti-dialog [data-log] { overflow-y: auto; font-size: 13px; }
+.sti-dialog [data-log]:empty::before {
+    content: '暂无活动记录';
+    display: block;
+    text-align: center;
+    padding: 24px;
+    color: var(--sti-mute);
+    border: 1px dashed var(--sti-line);
+    border-radius: 12px;
+}
+.sti-dialog [data-log] > div {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 14px;
+    padding: 10px 4px;
+    border-top: 1px solid var(--sti-line);
+}
+.sti-dialog [data-log] time { font-variant-numeric: tabular-nums; color: var(--sti-mute); }
+.sti-dialog [data-log] .sti-log-error { color: #ffb4a8; }
+
+@media (max-height: 560px), (min-width: 521px) and (max-height: 640px) {
+    .sti-dialog section:has(.sti-output) { height: auto; grid-template-rows: none; }
+    .sti-dialog [data-raw] { max-height: 32dvh; }
 }
