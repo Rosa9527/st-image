@@ -14,6 +14,7 @@ const ui = mountSettings(settings, {
     save: saveSettingsDebounced,
     manual: () => worker.enqueue(getContext().chat.findLastIndex(reply)),
     cancel: all => worker.cancel(all),
+    cancelOne: job => worker.cancelOne(job),
     resume: () => worker.resume(),
     test: () => worker.test(),
     models: done => worker.models(done),

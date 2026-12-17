@@ -4,7 +4,18 @@ import { compilePrompt, parsePlan } from './prompt.js';
 import { insertShots, isStory, marker, strip, readShots, reply, prepareStory } from './story.js';
 import { createQueue } from './queue.js';
 
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+// Only local waits are interruptible. Keep the queue locked for in-flight requests.
+function wait(ms, signal) {
+    return new Promise(resolve => {
+        function finish() {
+            clearTimeout(timer);
+            signal.removeEventListener('abort', finish);
+            resolve();
+        }
+        const timer = setTimeout(finish, ms);
+        signal.addEventListener('abort', finish, { once: true });
+    });
+}
 const timeout = () => AbortSignal.timeout(300000);
 const testAnswer = [{ role: 'user', content: 'Reply with OK.' }];
 
@@ -209,7 +220,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 const delay = nextAllowed - Date.now();
                 if (delay > 0) {
                     status('等待生图间隔', progress);
-                    await wait(delay);
+                    await wait(delay, job.waitController.signal);
                 }
                 if (!current()) return;
                 status('NovelAI 正在绘制', progress);
@@ -229,10 +240,13 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 await publish(id, message, swipe, text, { path, seed: image.seed, id: shot.id });
                 if (!current()) return;
                 success(`第 ${id} 楼 · ${edit ? '重绘成功' : '图片生成成功'}，已保存 ${progress}`);
-                if (config.refreshQuota && ui.quota && current()) await refresh(config, job);
+                if (config.refreshQuota && ui.quota && current()) {
+                    status('正在刷新额度', progress);
+                    await refresh(config, job);
+                }
             }
         } });
         if (!accepted) skip('该任务已在队列中');
     }
-    return { enqueue, clearFloor, models, test, draft, quota, cancel: queue.cancel, resume: queue.resume };
+    return { enqueue, clearFloor, models, test, draft, quota, cancel: queue.cancel, cancelOne: queue.cancelOne, resume: queue.resume };
 }

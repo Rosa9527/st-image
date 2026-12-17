@@ -1,3 +1,4 @@
+import { mountTasks, taskPanel } from './task-ui.js';
 import { logPanel, mountLog } from './log-ui.js';
 import { clearProgress, showDialog, toast } from './toast.js';
 import { mountFilters, filterPanel } from './filter-ui.js';
@@ -233,13 +234,7 @@ const sections = [
         </details>`],
     ['角色', 'address-book', profilePanel],
     ['正则', 'filter', filterPanel],
-    ['任务', 'list-check', `
-        <strong>串行队列</strong><div data-tasks>暂无任务</div>
-        <div class="sti-actions">
-            <button data-act="stop">停止当前</button><button data-act="cancel">全部停止</button>
-            <button data-act="resume" class="sti-primary" hidden>恢复队列</button>
-        </div>
-        <small>停止后将丢弃正在生成的结果，等待请求结束。失败时队列暂停，确认服务端未在生成后再恢复。回到总览可续画未完成的镜头。</small>`],
+    ['任务', 'list-check', taskPanel],
     ['日志', 'clock-rotate-left', logPanel],
 ];
 
@@ -296,15 +291,10 @@ export function mountSettings(settings, actions) {
     bind('tasks', () => tab(sections.findIndex(([label]) => label === '任务')));
     bind('manual', actions.manual);
     bind('test', actions.test);
-    function stop(all) {
-        actions.cancel(all);
-        const note = all ? '已停止全部任务' : '已请求停止当前任务';
+    const updateTasks = mountTasks(panel, actions, note => {
         log(note);
         toast(note);
-    }
-    bind('stop', () => stop(false));
-    bind('cancel', () => stop(true));
-    bind('resume', actions.resume);
+    });
     mountPresets(panel, settings, actions, log);
     let last = '就绪';
     let pausedState = false;
@@ -327,18 +317,14 @@ export function mountSettings(settings, actions) {
             last = '队列已恢复';
             toast(last);
         }
-        $('[data-act=stop]').disabled = !active || active.stopped;
-        $('[data-act=cancel]').disabled = (!active || active.stopped) && !pending.length;
         pausedState = paused;
-        $('[data-act=resume]').hidden = !paused;
+        updateTasks({ active, pending, paused });
         const progress = active?.progress || '';
         const badge = paused ? '!' : active ? progress || '…' : '';
         fab.querySelector('span').textContent = badge;
         fab.classList.toggle('busy', Boolean(active));
         const state = paused ? '请在任务页恢复队列 · ' + last : active ? [active.status, progress].join(' ') : last;
         status.textContent = state;
-        const list = [active, ...pending].filter(Boolean).map(job => job.name + ' · ' + job.status);
-        $('[data-tasks]').textContent = list.join('\n') || '暂无等待任务';
     }
     queue({ active: null, pending: [], paused: false });
     return { queue, log, toast, edit, quota, result: history.result };

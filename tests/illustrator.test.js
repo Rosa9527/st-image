@@ -39,7 +39,7 @@ function setup({ quota, ...overrides } = {}) {
         async saveChat() { calls.push('save'); },
     };
     const settings = { ...initSettings({}), interval: 0, enabled: true };
-    let finish;
+    let state, finish;
     const done = new Promise(resolve => finish = resolve);
     const worker = createIllustrator({
         settings, getContext: () => context, render() {},
@@ -48,12 +48,12 @@ function setup({ quota, ...overrides } = {}) {
         ui: {
             quota,
             toast(text, kind) { notices.push({ text, kind }); },
-            queue(s) { if (!s.active && !s.pending.length) finish(); },
+            queue(s) { state = s; if (!s.active && !s.pending.length) finish(); },
             log(text, failed) { if (failed) calls.push(text); },
         },
         ...overrides,
     });
-    return { ...worker, done, calls, message, context, notices };
+    return { ...worker, done, calls, message, context, notices, get state() { return state; } };
 }
 
 test('save each image before generating another, keep the active swipe, ignore duplicate auto events', async () => {
@@ -329,4 +329,123 @@ test('DNA extraction and connection checks use the configured output budget thro
     assert(requests.every(r => r.url === '/api/backends/chat-completions/generate'));
     assert.equal(requests[0].body.temperature, 0.15);
     assert.equal(requests[1].body.temperature, settings.temperature);
+});
+
+test('cancelOne targets the selected queue entry and preserves FIFO, even when keys are reused', async () => {
+    const release = Promise.withResolvers();
+    const done = Promise.withResolvers();
+    const calls = [];
+    let state;
+    const queue = createQueue(s => { state = s; }, null);
+    const add = (key, label) => queue.add({
+        key, name: 'same title',
+        cancel() { calls.push('cancel ' + label); },
+        async run() {
+            calls.push('start ' + label);
+            if (label === 'first') await release.promise;
+            if (label === 'replacement') done.resolve();
+        },
+    });
+    add('a', 'first');
+    add('b', 'middle');
+    add('c', 'last');
+    const first = state.active;
+    const middle = state.pending[0];
+    queue.cancelOne(middle);
+    queue.cancelOne(first);
+    assert(first.stopped);
+    assert(add('a', 'replacement'));
+    queue.cancelOne(first);
+    queue.cancelOne(middle);
+    assert.deepEqual(state.pending.map(job => job.key), ['c', 'a']);
+    assert.deepEqual(calls, ['start first', 'cancel middle', 'cancel first']);
+    release.resolve();
+    await done.promise;
+    assert.deepEqual(calls.slice(3), ['start last', 'start replacement']);
+});
+
+test('cancelOne works while paused and does not resume other jobs', async () => {
+    let state;
+    const suspended = Promise.withResolvers();
+    const done = Promise.withResolvers();
+    const calls = [];
+    const queue = createQueue(s => {
+        state = s;
+        if (!s.active && s.paused) suspended.resolve();
+    }, null);
+    queue.add({ key: 'bad', run: async () => { throw Error('429'); }, error() {} });
+    queue.add({ key: 'skip', cancel: () => calls.push('cancel'), run: () => calls.push('wrong') });
+    queue.add({ key: 'next', run() { calls.push('next'); done.resolve(); } });
+    await suspended.promise;
+    queue.cancelOne(state.pending[0]);
+    assert(state.paused);
+    assert.deepEqual(calls, ['cancel']);
+    queue.resume();
+    await done.promise;
+    assert.deepEqual(calls, ['cancel', 'next']);
+});
+
+test('individual cancellation releases a queued form and discards a late image before starting another floor', async () => {
+    const drawing = Promise.withResolvers();
+    const response = Promise.withResolvers();
+    const requests = [];
+    const form = [];
+    const worker = setup({
+        generate: async (_, shot) => {
+            requests.push(shot.scene);
+            if (requests.length === 1) {
+                drawing.resolve();
+                return response.promise;
+            }
+            return { seed: 7 };
+        },
+    });
+    worker.context.chat.push({ mes: marked });
+    worker.enqueue(0);
+    await drawing.promise;
+    worker.draft('林雾', [{ title: '外貌', content: '黑发' }], 'original', (data, error) => form.push([data, error]));
+    worker.enqueue(1);
+    worker.cancelOne(worker.state.pending[0]);
+    assert.deepEqual(form, [[null, '建档已停止']]);
+    worker.cancelOne(worker.state.active);
+    assert.equal(requests.length, 1);
+    response.resolve({ seed: 3 });
+    await worker.done;
+    assert.equal(requests.length, 3);
+    assert(!worker.message.extra?.stImage);
+    assert.equal(Object.keys(worker.context.chat[1].extra.stImage).length, 2);
+    assert.equal(worker.calls.filter(c => c === 'upload').length, 2);
+});
+
+test('stopping during the drawing interval releases the queue for a non-image task', { timeout: 2000 }, async () => {
+    const worker = setup({
+        settings: { ...initSettings({}), interval: 120 },
+        analyze: async () => 'OK',
+    });
+    worker.enqueue(0);
+    worker.test();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(worker.state.active.status, '等待生图间隔');
+    worker.cancelOne(worker.state.active);
+    await worker.done;
+    assert.equal(worker.calls.filter(c => c === 'upload').length, 1);
+    assert.equal(worker.notices.at(-1).text, 'LLM 连接成功');
+});
+
+test('a cancelled request settling with an error does not block the next task', async () => {
+    const response = Promise.withResolvers();
+    const started = Promise.withResolvers();
+    const worker = setup({
+        generate: () => { started.resolve(); return response.promise; },
+        analyze: async () => 'OK',
+    });
+    worker.enqueue(0);
+    worker.test();
+    await started.promise;
+    worker.cancelOne(worker.state.active);
+    response.reject(new Error('HTTP 400'));
+    await worker.done;
+    assert.equal(worker.state.paused, false);
+    assert.equal(worker.notices.at(-1).text, 'LLM 连接成功');
+    assert.deepEqual(worker.calls, []);
 });

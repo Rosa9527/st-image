@@ -10,8 +10,10 @@ export function createQueue(report, locks = globalThis.navigator?.locks) {
             if (matches(pending[i])) pending.splice(i, 1)[0].cancel?.();
         }
         if (active && !active.stopped && matches(active)) {
-            active.cancel?.();
             active.stopped = true;
+            active.waitController.abort();
+            active.cancel?.();
+            active.progress = '';
             active.status = '已停止，等待当前请求返回';
         }
         update();
@@ -19,6 +21,7 @@ export function createQueue(report, locks = globalThis.navigator?.locks) {
     async function drain() {
         if (active || paused || !pending.length) return;
         const job = active = pending.shift();
+        job.waitController = new AbortController();
         update();
         const execute = async () => {
             if (job.stopped) return;
@@ -29,9 +32,11 @@ export function createQueue(report, locks = globalThis.navigator?.locks) {
             });
         };
         try {
-            if (locks) await locks.request('st-image:turn', execute);
+            if (locks) await locks.request('st-image:turn', { signal: job.waitController.signal }, execute);
             else await execute();
         } catch (error) {
+            // A timeout leaves the server state unknown, even after a stop.
+            if (job.stopped && error.name !== 'TimeoutError') return;
             paused = true;
             job.error(error);
         } finally {
@@ -49,6 +54,7 @@ export function createQueue(report, locks = globalThis.navigator?.locks) {
             return true;
         },
         cancelMatching,
+        cancelOne(target) { cancelMatching(job => job === target); },
         cancel(all = false) { cancelMatching(job => all || job === active); },
         resume() {
             paused = false;
