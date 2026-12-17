@@ -713,3 +713,35 @@ dialog.sti-viewer { width: min(94vw, 980px); }
 @media (max-width: 360px) {
     #st-image header > span { display: none; }
 }
+
+/* LLM connections */
+.sti-dialog .sti-plans {
+    display: grid;
+    gap: 9px;
+    padding: 12px 14px;
+    background: #192d2b;
+    border: 1px solid #9de2c72e;
+    border-radius: 13px;
+}
+.sti-plans strong { color: var(--sti-mint); }
+.sti-plans [data-llm-library], .sti-plans [data-llm-editor] {
+    display: grid;
+    align-items: center;
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+.sti-plans [data-llm-editor] { grid-template-columns: minmax(0, 1fr) auto auto; }
+.sti-plan-actions { display: flex; gap: 6px; }
+.sti-plans button { padding: 7px 10px; white-space: nowrap; }
+.sti-plans [data-llm-new] { color: var(--sti-mint); }
+.sti-plans [data-llm-remove]:enabled:hover { color: #ffbfb2; background: #ff918821; }
+.sti-plans button:disabled, .sti-dialog input[name=temperature]:disabled { opacity: .45; cursor: default; }
+.sti-thinking { display: grid; gap: 5px; }
+.sti-dialog section:has(.sti-plans) { gap: 12px; }
+.sti-dialog [data-model-hint]:empty { display: none; }
+@media (max-width: 530px) {
+    .sti-plans [data-llm-library] { grid-template-columns: minmax(0, 1fr); }
+    .sti-plan-actions button { flex: 1; padding: 6px; }
+    .sti-plan-actions [data-llm-remove] { flex: none; padding-inline: 11px; }
+    .sti-dialog .sti-plans { padding: 10px; }
+}

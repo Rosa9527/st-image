@@ -99,7 +99,16 @@ export async function ask(config, messages, signal, getHeaders) {
     const { url, auth, proxy } = llmEndpoint(config);
     const model = config.model.trim();
     if (!model) throw new Error('请填写 LLM 模型名称');
-    const body = { model, messages, stream: false, temperature: config.temperature, max_tokens: config.tokens };
+    const body = { model, messages, stream: false, max_tokens: config.tokens };
+    const enabled = ['low', 'high', 'max'].includes(config.thinking);
+    if (!enabled) body.temperature = config.temperature;
+    if (enabled || config.thinking === 'disabled') {
+        const params = { thinking: { type: enabled ? 'enabled' : 'disabled' } };
+        if (enabled) params.reasoning_effort = config.thinking;
+        // ST rebuilds the upstream body and drops unknown top-level fields.
+        if (proxy) proxy.custom_include_body = JSON.stringify(params);
+        else Object.assign(body, params);
+    }
     const response = proxy
         ? await request('/api/backends/chat-completions/generate', { ...body, ...proxy }, getHeaders(), signal)
         : await request(url, body, auth, signal);

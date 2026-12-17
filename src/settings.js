@@ -1,4 +1,6 @@
 import { overviewPanel, mountOverview } from './overview-ui.js';
+import { initPlans, llmDefaults } from './llm-plans.js';
+import { mountPlans, plansPanel, thinkingField } from './llm-ui.js';
 import { openGallery } from './gallery-ui.js';
 import { mountTasks, taskPanel } from './task-ui.js';
 import { logPanel, mountLog } from './log-ui.js';
@@ -68,8 +70,6 @@ function upgradeDirector(settings) {
     settings.presetIndex ??= 0;
 }
 
-const defaultTokens = 20000;
-
 export function initSettings(store) {
     const previous = store.stImage;
     if (previous?.version >= 4 && previous.version <= 9) upgradeWording(previous);
@@ -98,25 +98,25 @@ export function initSettings(store) {
     }
     if (previous?.version === 7) {
         // Older versions stored the default even when the user never edited it.
-        if (previous.tokens == null || previous.tokens === 8192) previous.tokens = defaultTokens;
+        if (previous.tokens == null || previous.tokens === 8192) previous.tokens = llmDefaults.tokens;
         previous.version = 8;
     }
     if ([8, 9, 10].includes(previous?.version)) {
         previous.version = 10;
         previous.povEnabled ??= false;
         previous.povName ??= '';
-        return previous;
+        return initPlans(previous);
     }
     store.stImage = {
         version: 10, hidePlanning: true, regexRules: [], profiles: [], refreshQuota: true, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
-        llmUrl: '', llmKey: '', model: '', proxy: true, depth: 2, temperature: 0.5, tokens: defaultTokens,
+        depth: 2,
         naiUrl: 'https://image.novelai.net', naiKey: '', effort: 'medium', size: '832x1216', scale: 7, seed: 0,
         povEnabled: false, povName: '',
         presets: [builtinPreset()], presetIndex: 0, notes: '', cast: '', style: previous?.style || 'best quality, amazing quality, very aesthetic',
         negative: 'lowres, blurry, bad anatomy, watermark, jpeg artifacts',
         position: null, legacy: previous,
     };
-    return store.stImage;
+    return initPlans(store.stImage);
 }
 
 function initFab(button, settings, save) {
@@ -206,7 +206,7 @@ const toggle = (name, label) => `<label class="sti-toggle">${label}<input type="
 const sections = [
     ['总览', 'house', overviewPanel],
     ['LLM', 'pen-nib', `
-        <strong>剧情分析 · Chat Completions</strong>
+        ${plansPanel}
         ${field('llmUrl', 'API 地址', 'placeholder="https://api.example.com/v1"')}
         ${field('llmKey', 'API 密钥', 'type="password" autocomplete="off"')}
         <div class="sti-models">
@@ -216,6 +216,7 @@ const sections = [
             <small data-model-hint aria-live="polite"></small>
         </div>
         ${toggle('proxy', '通过酒馆转发 LLM 请求')}
+        ${thinkingField}
         <div class="sti-grid">
             ${field('temperature', '温度', 'type="number" min="0" max="2" step="0.1"')}
             ${field('tokens', '最大输出 Token', 'type="number" min="256" max="65536"')}
@@ -313,6 +314,7 @@ export function mountSettings(settings, actions) {
         };
         if (el.type === 'number') el.onblur = () => { el.value = settings[el.name]; };
     }
+    mountPlans(panel, settings, actions, clearModels);
     mountOverview(panel, settings, actions.getContext);
     bind('close', () => panel.close());
     bind('gallery', () => openGallery(actions.getContext, log));

@@ -464,3 +464,18 @@ test('missing POV name skips analysis without billing or pausing and does not bl
     assert.match(worker.calls[0], /视角人物/);
     assert.equal(worker.calls.filter(c => c === 'upload').length, 2);
 });
+
+test('queued LLM requests keep the selected plan and do not copy inactive credentials', async () => {
+    const settings = { ...initSettings({}), model: 'first', thinking: 'low', llmKey: 'first-key' };
+    const seen = [];
+    const worker = setup({ settings, analyze: async config => {
+        seen.push([config.model, config.thinking, config.llmKey, config.otherLlmPlans]);
+        return 'OK';
+    } });
+    settings.otherLlmPlans = [{ name: '备用', llmKey: 'inactive' }];
+    worker.draft('林雾', [{ title: '外貌', content: '黑发' }], 'original', () => {});
+    worker.test();
+    Object.assign(settings, { model: 'second', thinking: 'high', llmKey: 'second-key' });
+    await worker.done;
+    assert.deepEqual(seen, Array(2).fill(['first', 'low', 'first-key', undefined]));
+});

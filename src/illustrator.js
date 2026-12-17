@@ -19,6 +19,10 @@ function wait(ms, signal) {
 const timeout = () => AbortSignal.timeout(300000);
 const testAnswer = [{ role: 'user', content: 'Reply with OK.' }];
 
+function snapshot({ otherLlmPlans, ...active }) {
+    return structuredClone(active);
+}
+
 export function createIllustrator({ getContext, settings, upload, ui, render, generate = draw, analyze = ask, query = queryQuota }) {
     const queue = createQueue(ui.queue);
     let nextAllowed = 0;
@@ -33,7 +37,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
         ui.log('任务暂停 · ' + message, true);
     }
     function test() {
-        const config = structuredClone(settings);
+        const config = snapshot(settings);
         queue.add({ key: 'test', name: '测试 LLM', error, async run(job, status) {
             status('连接测试中');
             notify('正在测试 LLM 连接', 'progress');
@@ -61,7 +65,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
     }
 
     function quota() {
-        const config = structuredClone(settings);
+        const config = snapshot(settings);
         queue.add({ key: 'quota', name: '查询 NovelAI 额度', error, async run(job, status) {
             status('正在查询额度');
             await refresh(config, job, true);
@@ -69,7 +73,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
     }
 
     function draft(name, entries, kind, done) {
-        const config = structuredClone(settings);
+        const config = snapshot(settings);
         const messages = extractionMessages(name, entries, kind);
         return queue.add({
             key: 'draft', name: 'AI 建档 · ' + name,
@@ -160,7 +164,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
         if (message.extra?.display_text && message.extra.display_text !== message.mes) {
             return skip('请切回原文后再配图，当前显示的是替代文本');
         }
-        const config = structuredClone(settings);
+        const config = snapshot(settings);
         if (floor) config.autoDraw = true;
         const swipe = message.swipe_id ?? 0;
         let text = message.mes;

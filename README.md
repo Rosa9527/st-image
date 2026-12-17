@@ -15,6 +15,26 @@
 
 分析剧情、插入分镜和绘图时，屏幕顶部会短暂显示进度。每张图片保存后会提示楼层和完成数量。手动任务需要排队时也会有提示。点悬浮球进入 **任务** 可查看完整队列，进入 **日志** 可回看最近的生成记录。自动刷新额度时不会弹出提示。
 
+## LLM 方案与思考等级
+
+在 **LLM → API 方案** 的下拉框中切换连接。升级前使用的连接会保留为「默认方案」。修改自动保存，刷新后沿用上次选中的方案。
+
+- **新建** 创建一套空白连接并切换过去。**另存为** 复制当前配置，包括密钥。例如，先把日常使用的方案另存为「精细分镜」，再把副本的思考等级调到最高。
+- **改名** 修改当前方案名称。垃圾桶按钮可删除当前方案，至少保留一套。
+- 每套方案分别保存 API 地址、密钥、模型 ID、酒馆转发开关、思考等级、温度和最大输出 Token。剧情分析范围、提示词预设和 NovelAI 设置共用。切换只影响新任务，执行中和已排队的任务沿用入队时的方案。
+
+剧情分析、AI 建档和连接测试都使用当前方案的思考等级，支持浏览器直连和酒馆转发。参数遵循 [DeepSeek Chat Completions 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode)。
+
+| 思考等级 | 发给模型的参数 |
+| --- | --- |
+| 跟随接口（默认） | 省略思考参数，由接口决定是否思考 |
+| 关闭思考 | `thinking.type` 为 `disabled`，不发送强度 |
+| 低、高、最高 | `thinking.type` 为 `enabled`，`reasoning_effort` 分别为 `low`、`high`、`max` |
+
+手动开启思考时保留温度设置，请求中省略温度参数。如果第三方接口不支持这些字段，请选「跟随接口」。
+
+[桌面截图](docs/llm.png) · [手机截图](docs/llm-mobile.png)
+
 ## 总览与快捷调整
 
 **总览** 可以开关自动分析、自动生图和第一人称模式，调整每轮插图上限与选镜偏好。用加减按钮或直接输入数字调整上限。选镜偏好留空时由 AI 自行选镜，填写后会持续用于新的分镜分析，直到修改或清空。
@@ -204,6 +224,7 @@ AI 建档、剧情分析和连接测试共用 **LLM → 最大输出 Token**，�
 | `src/filters.js`、`src/filter-worker.js`、`src/filter-ui.js` | 过滤规则、原文定位、隔离执行与本地测试 |
 | `src/profiles.js`、`src/profile-ui.js` | 角色档案、世界书选取、关键词匹配和 DNA 合并 |
 | `src/providers.js`、`src/quota.js` | LLM、NovelAI V5 参数、图片解码与额度查询 |
+| `src/llm-plans.js`、`src/llm-ui.js` | API 方案管理与思考等级 |
 | `src/settings.js`、`src/overview-ui.js`、`src/task-ui.js`、`src/log-ui.js` | 悬浮球、总览、设置、任务列表、日志 |
 | `src/renderer.js`、`src/floor-menu.js` | 行内图片与楼层菜单 |
 | `src/gallery.js`、`src/gallery-ui.js` | 图库浏览、文件删除与聊天关联清理 |
