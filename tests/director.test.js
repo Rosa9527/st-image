@@ -117,7 +117,7 @@ test('v0.8.1 updates the old rule in place without resetting switches or custom 
     const rules = settings.presets[0].entries;
     const original = rules.find(e => e.name === '子宫透视 · 实验');
     Object.assign(original, {
-        content: perspectiveGuidance,
+        content: perspectiveGuidance.replace('双方均为成人且自愿', '明确为成年人、双方自愿'),
         triggerMode: 'trigger', triggerWords: '体内射精, 體內射精, 内射, 內射, 射在体内, 射入体内, 射进体内, 射在體內, 射入體內, 射進體內, creampie, internal ejaculation', enabled: false,
     });
     const custom = { ...original, triggerWords: '自定义' };
@@ -134,4 +134,32 @@ test('v0.8.1 updates the old rule in place without resetting switches or custom 
     assert.equal(edited.triggerMode, 'trigger');
     assert.equal(next.presets.length, 1);
     assert.equal(initSettings(store).presets[0].entries.length, 17);
+});
+
+test('v0.9.1 refreshes only exact shipped wording and preserves edits and disabled entries', () => {
+    const settings = initSettings({});
+    settings.version = 8;
+    const original = structuredClone(settings.presets[0]);
+    const rules = settings.presets[0].entries;
+    for (const rule of rules) {
+        rule.content = rule.content.replace('性行为如果是当前事件', '成年人之间的性行为如果是当前事件')
+            .replace('双方均为成人且自愿', '明确为成年人、双方自愿');
+    }
+    const copy = structuredClone(settings.presets[0]);
+    copy.name = '自定义';
+    copy.entries.forEach(rule => { rule.content += ' 我的调整'; });
+    const edited = structuredClone(copy);
+    settings.presets.push(copy);
+    const store = { stImage: settings };
+    for (const item of [original, settings.presets[0]]) {
+        item.entries.find(e => e.name === '子宫透视 · 实验').enabled = false;
+    }
+    const updated = initSettings(store);
+    assert.deepEqual(updated.presets, [original, edited]);
+    assert.equal(updated.version, 9);
+    for (const povEnabled of [true, false]) {
+        const { messages } = compilePrompt({ ...updated, povEnabled, povName: '林雾' }, { lines: [{ text: '林雾走上站台。' }] });
+        assert.match(messages[0].content, /。性行为如果是当前事件/);
+        assert.doesNotMatch(messages[0].content, /成年/);
+    }
 });

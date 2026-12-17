@@ -9,13 +9,32 @@ import { builtinPreset, perspectiveGuidance, perspectiveName } from './prompt.js
 import { preset, uniqueName } from './presets.js';
 import { mountPresets, presetPanel } from './preset-ui.js';
 
+// Match complete shipped texts so edited entries, roles and switches survive.
+function upgradeWording(settings) {
+    const defaults = builtinPreset().entries;
+    const changes = new Map();
+    for (const { name, content } of defaults) {
+        if (name !== '场景分类与还原' && name !== perspectiveName) continue;
+        const old = content.replace('性行为如果是当前事件', '成年人之间的性行为如果是当前事件')
+            .replace('双方均为成人且自愿', '明确为成年人、双方自愿');
+        changes.set(name, { old, content });
+    }
+    for (const preset of settings.presets ?? []) {
+        for (const entry of preset.entries ?? []) {
+            const change = changes.get(entry.name);
+            if (change && entry.content === change.old) entry.content = change.content;
+        }
+    }
+}
+
 // Only update the shipped v0.8.1 rule. The user's switch and other edits survive.
 function upgradePerspective(settings) {
     const oldWords = '体内射精, 體內射精, 内射, 內射, 射在体内, 射入体内, 射进体内, 射在體內, 射入體內, 射進體內, creampie, internal ejaculation';
     const next = builtinPreset().entries.find(e => e.name === perspectiveName);
+    const oldGuidance = perspectiveGuidance.replace('双方均为成人且自愿', '明确为成年人、双方自愿');
     for (const item of settings.presets) {
         for (const rule of item.entries) {
-            if (rule.name !== perspectiveName || rule.content !== perspectiveGuidance ||
+            if (rule.name !== perspectiveName || rule.content !== oldGuidance ||
                 rule.triggerMode !== 'trigger' || rule.triggerWords !== oldWords || rule.andTriggerWords) continue;
             Object.assign(rule, { content: next.content, triggerMode: 'always', triggerWords: '' });
         }
@@ -52,6 +71,7 @@ const defaultTokens = 20000;
 
 export function initSettings(store) {
     const previous = store.stImage;
+    if (previous?.version >= 4 && previous.version <= 8) upgradeWording(previous);
     if (previous?.version === 6) {
         upgradePerspective(previous);
         previous.version = 7;
@@ -80,13 +100,14 @@ export function initSettings(store) {
         if (previous.tokens == null || previous.tokens === 8192) previous.tokens = defaultTokens;
         previous.version = 8;
     }
-    if (previous?.version === 8) {
+    if (previous?.version === 8 || previous?.version === 9) {
+        previous.version = 9;
         previous.povEnabled ??= false;
         previous.povName ??= '';
         return previous;
     }
     store.stImage = {
-        version: 8, hidePlanning: true, regexRules: [], profiles: [], refreshQuota: true, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
+        version: 9, hidePlanning: true, regexRules: [], profiles: [], refreshQuota: true, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
         llmUrl: '', llmKey: '', model: '', proxy: true, depth: 2, temperature: 0.5, tokens: defaultTokens,
         naiUrl: 'https://image.novelai.net', naiKey: '', effort: 'medium', size: '832x1216', scale: 7, seed: 0,
         povEnabled: false, povName: '',
