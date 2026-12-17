@@ -29,6 +29,30 @@ test('planning handles multiple, nested, case-insensitive, multiline and unfinis
     assert.equal(storyLines('<planning/>保留')[0].text, '保留');
 });
 
+test('bbs_end timestamps stay out of the plot, player input and history without moving illustration anchors', async () => {
+    const footer = '<bbs_end>2023/9/12 08:45</bbs_end>';
+    const mes = '她拉开门。\r\n' + footer;
+    const config = initSettings({});
+    config.depth = 1;
+    const story = await prepareStory([{ name: 'A', mes }, { is_user: true, mes }, { mes }], 2, config);
+    assert.deepEqual(story, {
+        history: 'A：她拉开门。', user: '她拉开门。', lines: [{ text: '她拉开门。', end: 5 }],
+    });
+    assert.doesNotMatch(JSON.stringify(compilePrompt(config, story).messages), /bbs_end|2023\/9\/12|08:45/);
+    const marked = insertShots(mes, story.lines, [{ index: 0, id: crypto.randomUUID(), scene: 'door', characters: [] }]);
+    assert.match(marked, /^她拉开门。\n\n<image>/);
+    assert.equal(strip(marked), mes);
+    assert.deepEqual(storyLines(footer), []);
+});
+
+test('only complete bbs_end blocks are hidden, independently of planning and custom tag stripping', () => {
+    const plot = '<BBS_END id="1">时间\n<bbs_end>日期</bbs_end>尾注</BBS_END>甲<bbs_end>乙</bbs_end>丙';
+    const config = { hidePlanning: false, regexRules: [rule('<[^>]+>')] };
+    assert.deepEqual(storyLines(plot, config), [{ text: '甲丙', end: plot.length }]);
+    const text = '<b>正文</b>\n<bbs_end-note>旁注</bbs_end-note>\n<bbs_end/>下文\n<bbs_end>未闭合';
+    assert.deepEqual(storyLines(text).map(l => l.text), ['正文', '旁注', '下文', '未闭合']);
+});
+
 test('the same filters apply before profile and preset triggers and to the full LLM context', async () => {
     const config = initSettings({});
     config.profiles = [profile('小红', 'unique scar'), profile('小蓝', 'jade hair')];

@@ -10,7 +10,7 @@ export const filterPanel = `
                 <strong>剧情过滤</strong>
                 <button class="sti-primary" data-add>＋ 添加正则</button>
             </div>
-            <small>按顺序过滤发送给分镜 LLM 的文本。匹配角色和预设关键词时使用过滤结果，聊天原文不变。</small>
+            <small>自动移除 &lt;bbs_end&gt;…&lt;/bbs_end&gt; 整块内容。分镜分析、角色匹配和预设关键词触发使用过滤结果，聊天原文不变。</small>
             <label class="sti-toggle sti-planning">
                 <span>屏蔽 &lt;planning&gt;…&lt;/planning&gt;<small>内置 · 全部剧情 · 最先执行</small></span>
                 <input type="checkbox" data-planning>

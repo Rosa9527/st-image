@@ -1,8 +1,8 @@
 // All indices are UTF-16 offsets, matching String.slice and RegExp.exec.
-function* planningBlocks(text) {
+function* hiddenBlocks(text, tags, hideUnclosed = false) {
     let start = 0;
     let depth = 0;
-    for (const token of text.matchAll(/<(\/?)planning(?=[\s/>])[^>]*>/gi)) {
+    for (const token of text.matchAll(tags)) {
         if (token[1]) {
             if (depth && --depth === 0) yield [start, token.index + token[0].length, ''];
         } else if (!/\/\s*>$/.test(token[0])) {
@@ -10,7 +10,7 @@ function* planningBlocks(text) {
             depth++;
         }
     }
-    if (depth) yield [start, text.length, ''];
+    if (depth && hideUnclosed) yield [start, text.length, ''];
 }
 
 export function compileRule(rule) {
@@ -65,7 +65,11 @@ function rewrite(source, edits) {
 
 export function filterText(text, options = {}, scope = 'plot') {
     let source = { text };
-    if (options.hidePlanning !== false) source = rewrite(source, planningBlocks(text));
+    if (options.hidePlanning !== false) {
+        source = rewrite(source, hiddenBlocks(text, /<(\/?)planning(?=[\s/>])[^>]*>/gi, true));
+    }
+    // Remove complete footers before a custom rule can strip their delimiters.
+    source = rewrite(source, hiddenBlocks(source.text, /<(\/?)bbs_end(?=[\s/>])[^>]*>/gi));
     for (const rule of options.regexRules ?? []) {
         if (rule.enabled === false || (rule.scope && rule.scope !== 'all' && rule.scope !== scope)) continue;
         source = rewrite(source, replacements(source.text, rule));
