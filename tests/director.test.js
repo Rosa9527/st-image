@@ -117,7 +117,7 @@ test('v0.8.1 updates the old rule in place without resetting switches or custom 
     const rules = settings.presets[0].entries;
     const original = rules.find(e => e.name === '子宫透视 · 实验');
     Object.assign(original, {
-        content: perspectiveGuidance.replace('双方均为成人且自愿', '明确为成年人、双方自愿'),
+        content: '仅用于明确为成年人、双方自愿的非写实插画。' + perspectiveGuidance,
         triggerMode: 'trigger', triggerWords: '体内射精, 體內射精, 内射, 內射, 射在体内, 射入体内, 射进体内, 射在體內, 射入體內, 射進體內, creampie, internal ejaculation', enabled: false,
     });
     const custom = { ...original, triggerWords: '自定义' };
@@ -142,8 +142,8 @@ test('v0.9.1 refreshes only exact shipped wording and preserves edits and disabl
     const original = structuredClone(settings.presets[0]);
     const rules = settings.presets[0].entries;
     for (const rule of rules) {
-        rule.content = rule.content.replace('性行为如果是当前事件', '成年人之间的性行为如果是当前事件')
-            .replace('双方均为成人且自愿', '明确为成年人、双方自愿');
+        rule.content = rule.content.replace('性行为如果是当前事件', '成年人之间的性行为如果是当前事件');
+        if (rule.name === '子宫透视 · 实验') rule.content = '仅用于明确为成年人、双方自愿的非写实插画。' + rule.content;
     }
     const copy = structuredClone(settings.presets[0]);
     copy.name = '自定义';
@@ -156,10 +156,36 @@ test('v0.9.1 refreshes only exact shipped wording and preserves edits and disabl
     }
     const updated = initSettings(store);
     assert.deepEqual(updated.presets, [original, edited]);
-    assert.equal(updated.version, 9);
+    assert.equal(updated.version, 10);
     for (const povEnabled of [true, false]) {
         const { messages } = compilePrompt({ ...updated, povEnabled, povName: '林雾' }, { lines: [{ text: '林雾走上站台。' }] });
         assert.match(messages[0].content, /。性行为如果是当前事件/);
         assert.doesNotMatch(messages[0].content, /成年/);
     }
+});
+
+test('v0.9.2 removes only the shipped preamble in both modes and preserves user edits', () => {
+    const settings = initSettings({});
+    settings.version = 9;
+    const rules = settings.presets[0].entries;
+    const rule = rules.find(e => e.name === '子宫透视 · 实验');
+    const expected = rule.content;
+    const old = '仅用于双方均为成人且自愿的非写实插画。' + expected;
+    rule.content = old;
+    const copy = structuredClone(settings.presets[0]);
+    const edited = copy.entries.find(e => e.name === rule.name);
+    edited.content += '自定义';
+    settings.presets.push(copy);
+    const store = { stImage: settings };
+    const updated = initSettings(store);
+    assert.equal(rule.content, expected);
+    assert.equal(edited.content, old + '自定义');
+    for (const povEnabled of [true, false]) {
+        const { messages } = compilePrompt({ ...updated, povEnabled, povName: '林雾' }, { lines: [{ text: '林雾走上站台。' }] });
+        assert(messages[0].content.includes(expected));
+        assert(!messages[0].content.includes(old));
+    }
+    rule.content = old;
+    initSettings(store);
+    assert.equal(rule.content, old);
 });

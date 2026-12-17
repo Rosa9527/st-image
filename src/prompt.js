@@ -7,7 +7,7 @@ const stateExample = 'navy coat, faint smile, looking back, carrying a suitcase'
 const originalExample = Object.values(exampleDNA).join(', ');
 
 export const perspectiveName = '子宫透视 · 实验';
-export const perspectiveGuidance = '仅用于双方均为成人且自愿的非写实插画。先逐镜核对正文，只有该镜明确呈现体内射精且子宫透视适用时，才在 scene_composition 中加入一次 x-ray, uterus，作为主画面中的局部透视效果。保持原有构图、人物与 main_action，不单独增加画格，不把透视写入角色 DNA。否定、意图、假设、转述、事后回忆、部位不符或信息不明确时均跳过。不要把这一效果沿用到前后镜头。';
+export const perspectiveGuidance = '先逐镜核对正文，只有该镜明确呈现体内射精且子宫透视适用时，才在 scene_composition 中加入一次 x-ray, uterus，作为主画面中的局部透视效果。保持原有构图、人物与 main_action，不单独增加画格，不把透视写入角色 DNA。否定、意图、假设、转述、事后回忆、部位不符或信息不明确时均跳过。不要把这一效果沿用到前后镜头。';
 
 export function builtinPreset() {
     const rules = [
