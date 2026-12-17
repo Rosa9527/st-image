@@ -528,8 +528,8 @@ dialog.sti-dialog {
 .sti-dialog section:has(.sti-quick) {
     box-sizing: border-box;
     min-height: 100%;
-    grid-template-rows: auto 1fr;
-    gap: 24px;
+    grid-template-rows: auto 1fr auto;
+    gap: 18px;
 }
 .sti-quick {
     border: 1px solid var(--sti-line);
@@ -601,7 +601,17 @@ dialog.sti-dialog {
     min-height: 96px;
 }
 .sti-dialog .sti-notes textarea::placeholder { color: #91a1a3; }
-.sti-manual { display: grid; gap: 8px; }
+.sti-dialog [data-act=manual] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 44px;
+    border: none;
+    border-radius: 12px;
+    font-size: 15px;
+}
+.sti-dialog [data-act=manual] i { font-size: 12px; }
 @media (max-width: 520px), (max-height: 700px) {
     .sti-dialog section:has(.sti-quick) { gap: 16px; }
     .sti-quick { padding: 0 12px; }
@@ -614,8 +624,9 @@ dialog.sti-dialog {
     .sti-dialog .sti-stepper button { height: 32px; }
 }
 @media (max-height: 670px) and (max-width: 520px) {
-    .sti-dialog section:has(.sti-quick) { gap: 10px; }
-    .sti-dialog .sti-quick-row { padding: 9px 0; }
+    .sti-dialog section:has(.sti-quick) { gap: 10px; padding-block: 9px; }
+    .sti-dialog .sti-quick-row { padding: 7px 0; }
+    .sti-dialog label.sti-quick-row small { display: none; }
     .sti-dialog label.sti-notes { gap: 6px; }
     .sti-dialog .sti-notes textarea { min-height: 70px; }
 }

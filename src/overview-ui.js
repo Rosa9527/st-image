@@ -24,7 +24,11 @@ export const overviewPanel = `
         <span><i class="fa-solid fa-pen" aria-hidden="true"></i>本轮选镜偏好</span>
         <textarea name="notes" rows="2" placeholder="例如，画两人重逢时的眼神特写。"></textarea>
         <small>留空由 AI 选镜。偏好会保留到修改或清空。</small>
-    </label>`;
+    </label>
+    <button type="button" data-act="manual" class="sti-primary"
+        title="手动分析不受自动分析开关和字数限制。已有分镜时只补画缺图。">
+        <i class="fa-solid fa-play" aria-hidden="true"></i> 分析最新剧情 / 续画
+    </button>`;
 
 // Route stepper changes through the same validation and save path as typed input.
 export function mountStepper(panel) {
