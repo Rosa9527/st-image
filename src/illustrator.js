@@ -153,7 +153,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
     }
 
     function enqueue(id, { auto = false, edit, floor = false } = {}) {
-        const { chatId, chat, getRequestHeaders, uuidv4, name1 } = getContext();
+        const { chatId, chat, getRequestHeaders, uuidv4 } = getContext();
         const message = chat[id];
         const skip = text => { if (!auto) ui.log(text, true); };
         if (!chatId || !(floor || edit ? isStory(message) : reply(message))) return skip('请先打开含角色回复的聊天');
@@ -192,7 +192,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 if (!story.lines.length) return skip('过滤后没有可分析的正文');
                 if (auto && story.lines.reduce((sum, line) => sum + line.text.length, 0) < config.minimum) return;
                 let plan;
-                try { plan = compilePrompt(config, story, name1, message.name); }
+                try { plan = compilePrompt(config, story); }
                 catch (e) { ui.log(e.message, true); return; }
                 const { profiles, messages, viewpoint } = plan;
                 if (config.autoDraw) validateNovel(config);

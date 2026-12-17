@@ -51,11 +51,11 @@ function outputRules(profiles, viewpoint) {
     return contract + '\n' + example + '\n\n' + identity;
 }
 
-export function compilePrompt(config, { lines, history, user }, player, speaker) {
+export function compilePrompt(config, { lines, history, user }) {
     const { entries, fixed } = config.presets[config.presetIndex];
     const selected = activeEntries(entries, lines);
     const matched = fixed.cast ? matchProfiles(config.profiles, lines) : [];
-    const viewpoint = resolveViewpoint(config, matched, fixed.context ? player : undefined, speaker);
+    const viewpoint = resolveViewpoint(config, matched);
     const profiles = viewpoint ? matched.filter(p => p.ref !== viewpoint.ref) : matched;
     const active = viewpoint ? povEntries(selected, builtinPreset().entries) : selected;
     const plot = lines.map(({ text }, i) => `[P${i + 1}] ${text}`).join('\n');
@@ -66,7 +66,7 @@ export function compilePrompt(config, { lines, history, user }, player, speaker)
         profiles.length && '<matched_profiles>\n' + profiles.map(p => JSON.stringify(p)).join('\n') + '\n</matched_profiles>',
     ].filter(Boolean).join('\n') : '';
     const vars = {
-        上下文: context, 正文: plot, 用户需求: requirements, 角色启用列表: cast,
+        上下文: context, 正文: plot, 用户需求: requirements, 角色启用列表: cast, 视角人物: viewpoint?.name ?? '',
         世界书触发: '', 通用角色启用列表: '', 通用服装启用列表: '',
     };
     const used = new Set();
@@ -94,8 +94,7 @@ export function compilePrompt(config, { lines, history, user }, player, speaker)
     if (!used.has('角色启用列表')) append('user', cast);
     if (!used.has('正文')) append('user', '<Original_Plot>\n' + plot + '\n</Original_Plot>');
     if (!used.has('用户需求')) append('user', requirements);
-    if (viewpoint) append('user', '视角资料：' + JSON.stringify(viewpoint) +
-        '\n所有分镜固定从 name 的双眼看出去，逐镜保留 pov，不把观察者当作镜头前的独立人物。取景有纵深时，在 scene_composition 写清从哪端看向哪端、什么在近处、什么在远处。');
+    if (viewpoint) append('user', `所有分镜固定从${viewpoint.name}的双眼看出去，逐镜保留 pov，不把观察者当作镜头前的独立人物。取景有纵深时，在 scene_composition 写清从哪端看向哪端、什么在近处、什么在远处。`);
     append('user', `按以上正文返回 XML，本轮上限 ${config.count} 张。`);
     return { messages, profiles, active, viewpoint };
 }
