@@ -63,12 +63,27 @@ export function sceneCaption(scene, action = '', style = '') {
     return uniqueTags([...intro, event, ...rest]).join(', ');
 }
 
+// These wrappers are literal text in the existing character caption. No
+// extra NovelAI parameters, and no re-tokenizing commas inside an action.
+export function layeredCaption(base, { appearance, outfit, action }) {
+    const parts = [base];
+    if (appearance) parts.push(`<appearance>${appearance}</appearance>`);
+    if (outfit) parts.push(`<outfit>${outfit}</outfit>`);
+    if (action) parts.push(`<action>${action}</action>`);
+    return parts.join(', ');
+}
+
+function characterText(prompt, keepTags) {
+    if (keepTags !== false) return prompt;
+    return prompt.replace(/<(appearance|outfit|action)>([\s\S]*?)<\/\1>/g, '$2');
+}
+
 // Shared by the analysis preview and generation, without creating a seed or
 // retaining the connection settings in the log.
 export function novelCaptions(config, shot) {
     return {
         input: sceneCaption(shot.scene, '', config.style),
         negative: config.negative.trim(),
-        characters: shot.characters.map(({ prompt, uc }) => ({ prompt, uc: uc || '' })),
+        characters: shot.characters.map(({ prompt, uc }) => ({ prompt: characterText(prompt, config.characterXml), uc: uc || '' })),
     };
 }

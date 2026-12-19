@@ -192,14 +192,17 @@ AI 建档、剧情分析和连接测试共用 **LLM → 最大输出 Token**，�
 
 插件要求分镜模型在同一次回复中为每张图先填写一份简短的画面资料，再输出对应的正式分镜。两张图时，`<images>` 内依次为 `image_think → image → image_think → image`。第一人称模式下要特别标明观察者入镜的局部、动作方向和近远关系。检查表会占用输出 Token，不增加请求次数。
 
-逐镜检查表把每个可见人物写成一行。按下面的顺序填写，正式分镜直接沿用各项资料。
+逐镜检查表包含九项画面资料。每个可见人物各占一行，正式分镜沿用各项资料。
 
 | 画面资料 | 用在正式分镜的哪个位置 |
 |---|---|
 | 定格瞬间 | 选定正文位置和这一镜区别于前一镜的画面变化 |
-| 机位纵深 | 先定景别、视线、焦点与画框边界。第一人称时另记自身入画的部位或“无” |
+| 机位纵深 | 确定观察位置、视线和近远参照。第一人称时另记自身入画的部位或“无” |
+| 画框边界 | 明确焦点、必须同框的接触点、裁切边缘和景别 |
+| 清晰范围 | 根据距离、光线和遮挡区分清晰五官、轮廓和局部，决定各人的 `visible` |
 | 入镜人物 | 一人一行，标明档案、计数标签、英文画面称呼和可见范围，行号对应 `character_N` |
 | 人数标签 | 按计数标签列出本镜行号，仅将箭头右侧的合计写入 `scene_composition` |
+| 接触关系 | 按行号明确双方的部位、支点和道具归属，分别写入个人动作 |
 | 动作归属 | 用英文画面称呼写出一句完整动作，原句沿用到 `main_action` |
 | 环境光线 | 场地、物件和光线写入 `scene_composition` |
 
@@ -213,17 +216,40 @@ AI 建档、剧情分析和连接测试共用 **LLM → 最大输出 Token**，�
 
 即使模型填了 `all`，插件也会根据该人物明确的裁切标签限制自动合入的 DNA。例如 `hands only` 不加外貌，`head out of frame` 只取身份，`back to viewer` 只取身份和发型。单凭公共场景中的 `close-up` 无法判断谁的脸在画外，因此不会统一删掉所有人物的五官。
 
+### V5 角色提示词
+
+每个角色仍通过一条字符串发送给 NovelAI。开头写人物类型、位置、朝向和取景范围，后面按需加入以下文本标签。
+
+| 标签 | 包含的内容 |
+|---|---|
+| `<appearance>` | 稳定外貌。有档案时插件按 `visible` 合入 DNA，无档案时由模型填写可见特征 |
+| `<outfit>` | 当前可见的衣物、配件和穿戴状态 |
+| `<action>` | 这个人的动作、支点、接触关系，以及可见的表情和视线 |
+
+例如，合入档案后的一条角色提示词可以写成
+
+```text
+girl, on the left, back to viewer, <appearance>black hair, long braid</appearance>, <outfit>navy coat</outfit>, <action>extending a letter toward the stationmaster</action>
+```
+
+**NovelAI → 保留角色 XML 标签 · 实验** 默认开启。关闭后绘制和重绘只去掉这三对标签，段落内容仍保留。切换不会重写已保存的分镜。对比时可固定非零种子，保持其余绘图参数不变，重绘同一张图。重绘成功会替换楼层当前的插图。
+
+场景、角色正面词和负面词沿用原有 API 字段。检查表、档案编号、`visible` 和 `viewer` 标记均不进入绘图词。查看 **日志 → 绘图词** 可核对分析时的组装结果。旧分镜仍可使用原有纯文本。
+
 内置示例用连续两镜演示检查表和分镜如何交替输出。下方摘录第一镜，旅客与站长都是女性。旅客背对镜头，站长正面接信，两人所需的档案字段不同。
 
 ```xml
 <images>
   <image_think>
 定格瞬间：P2｜旅客和站长各捏信的一端
-机位纵深：中景｜从旅客背后看向站长｜焦点在两人手中的信，画面到站长腰部
+机位纵深：从旅客背后看向站长｜近处旅客背影，中间是信，远处站长面向镜头
+画框边界：焦点在两人手中的信，容纳双方手臂｜上至头顶，下至腰部｜中景
+清晰范围：站长正脸清晰，旅客只见背影
 入镜人物：
 1｜旅客 C1 visible=identity,hair｜girl｜the traveler in navy｜左侧背影，上半身，藏青外套
 2｜站长 C2 visible=all｜girl｜the stationmaster｜右侧正面上半身，制服，微笑
 人数标签：girl[1,2] → 2girls
+接触关系：1 与 2 各捏住信的一端
 动作归属：The traveler in navy hands a letter to the stationmaster, each holding one end.
 环境光线：站台，傍晚侧光。
   </image_think>
@@ -234,8 +260,8 @@ AI 建档、剧情分析和连接测试共用 **LLM → 最大输出 Token**，�
     <prompts>
       <main_action>The traveler in navy hands a letter to the stationmaster, each holding one end.</main_action>
       <scene_composition>2girls, medium shot, focus on the letter between their hands, traveler on the left, stationmaster on the right, train platform, evening side light</scene_composition>
-      <character_1><profile>C1</profile><visible>identity,hair</visible><prompt>girl, back to viewer, navy coat, extending a letter</prompt></character_1>
-      <character_2><profile>C2</profile><visible>all</visible><prompt>girl, station uniform, gentle smile, reaching for the letter from the left</prompt></character_2>
+      <character_1><profile>C1</profile><visible>identity,hair</visible><prompt>girl, on the left, back to viewer, <outfit>navy coat</outfit>, <action>extending a letter toward the stationmaster</action></prompt></character_1>
+      <character_2><profile>C2</profile><visible>all</visible><prompt>girl, on the right, facing forward, <outfit>station uniform</outfit>, <action>holding the other end of the letter, gentle smile</action></prompt></character_2>
     </prompts>
   </image>
 </images>

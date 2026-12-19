@@ -105,9 +105,9 @@ function visibleDNA(profile, visible, prompt) {
 }
 
 // Only bind a confirmed identity. A character mentioned in dialogue may be off-screen.
-export function bindDNA(profiles, ref, prompt, visible = '') {
+function profileParts(profiles, ref, prompt, visible) {
     const parts = captionTags(prompt);
-    if (!ref || ref.toLowerCase() === 'none') return characterCaption(parts);
+    if (!ref || ref.toLowerCase() === 'none') return { head: '', traits: [], extras: parts };
     const profile = profiles.find(p => p.ref === ref.toUpperCase());
     if (!profile) throw new Error('分镜引用了未知角色编号 ' + ref.slice(0, 20) + '，请重新分析');
     const tags = visibleDNA(profile, visible, prompt);
@@ -116,7 +116,22 @@ export function bindDNA(profiles, ref, prompt, visible = '') {
     const type = /^(girl|boy|other)$/i;
     const lead = tags.find(t => type.test(t)) || parts.find(t => type.test(t)) || all.find(t => type.test(t));
     const extras = parts.filter(t => !known.has(normalize(t)) && !type.test(t));
-    return characterCaption([lead || '', ...tags, ...extras]);
+    return { head: lead || '', traits: tags, extras };
+}
+
+export function bindDNA(profiles, ref, prompt, visible = '') {
+    const { head, traits, extras } = profileParts(profiles, ref, prompt, visible);
+    return characterCaption([head, ...traits, ...extras]);
+}
+
+// Keep the crop and count outside the optional appearance span. The model
+// may repeat some of the profile's tags in a temporary description.
+export function bindLayers(profiles, ref, prompt, visible, appearance = '') {
+    const { head, traits, extras } = profileParts(profiles, ref, prompt, visible);
+    const base = characterCaption([head, ...extras]);
+    const types = /^(girl|boy|other|female|male|woman|man)$/i;
+    const tags = [...traits, ...captionTags(appearance)].filter(t => !types.test(t));
+    return { base, appearance: characterCaption(tags) };
 }
 
 export function extractionMessages(name, entries, kind = 'original') {

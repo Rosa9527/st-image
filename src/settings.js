@@ -106,13 +106,14 @@ export function initSettings(store) {
         previous.povEnabled ??= false;
         previous.povName ??= '';
         previous.povType ??= 'auto';
+        previous.characterXml ??= true;
         return initPlans(previous);
     }
     store.stImage = {
         version: 10, hidePlanning: true, regexRules: [], profiles: [], refreshQuota: true, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
         depth: 2,
         naiUrl: 'https://image.novelai.net', naiKey: '', effort: 'medium', size: '832x1216', scale: 7, seed: 0,
-        povEnabled: false, povName: '', povType: 'auto',
+        povEnabled: false, povName: '', povType: 'auto', characterXml: true,
         presets: [builtinPreset()], presetIndex: 0, notes: '', cast: '', style: previous?.style || 'best quality, amazing quality, very aesthetic',
         negative: 'lowres, blurry, bad anatomy, watermark, jpeg artifacts',
         position: null, legacy: previous,
@@ -250,6 +251,8 @@ const sections = [
             ${field('scale', '提示词引导强度', 'type="number" min="1" max="20" step="0.1"')}
             ${field('seed', '种子 · 0 为随机', 'type="number" min="0" max="4294967295"')}
         </div>
+        ${toggle('characterXml', '保留角色 XML 标签 · 实验')}
+        <small>绘制时保留外貌、服装和动作标签。关闭后发送相同内容，去掉标签。重绘也生效。</small>
         <small>Euler Ancestral · 每次一张 · 角色位置自动。生图由浏览器直连。</small>`],
     ['提示词', 'sliders', `
         ${presetPanel}

@@ -43,3 +43,22 @@ export function normalizeCharacters(xml) {
     });
     return { xml: text, repaired: [...repaired] };
 }
+
+// textContent on the whole prompt loses the boundaries between sibling
+// spans. Read the direct text separately from the three caption sections.
+export function readPerson(element, label) {
+    if (!element?.children.length) return { base: element?.textContent.trim() || '' };
+    const fields = { appearance: undefined, outfit: undefined, action: undefined };
+    const text = [];
+    for (const child of element.childNodes) {
+        if (child.nodeType === 3 || child.nodeType === 4) text.push(child.textContent);
+        if (child.nodeType !== 1) continue;
+        const name = child.tagName;
+        if (!Object.hasOwn(fields, name) || fields[name] !== undefined || child.children.length) {
+            throw new Error(label + '的 prompt 分段标签重复或嵌套错误，请检查日志');
+        }
+        fields[name] = child.textContent.trim();
+    }
+    const base = text.map(t => t.replace(/^[,，\s]+|[,，\s]+$/g, '')).filter(Boolean).join(', ');
+    return { base, fields };
+}

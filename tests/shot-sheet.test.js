@@ -5,10 +5,10 @@ import { compilePrompt, planXml, parsePlan } from '../src/prompt.js';
 import { exportPreset, importPresets } from '../src/presets.js';
 
 const story = { lines: [{ text: '站长把信递到我面前。' }] };
-const fields = ['定格瞬间', '机位纵深', '入镜人物', '人数标签', '动作归属', '环境光线'];
+const fields = ['定格瞬间', '机位纵深', '画框边界', '清晰范围', '入镜人物', '人数标签', '接触关系', '动作归属', '环境光线'];
 
 for (const povEnabled of [false, true]) {
-    test('the six-field example precedes the matching image even with thinking off, POV=' + povEnabled, () => {
+    test('the nine-field example precedes the matching image even with thinking off, POV=' + povEnabled, () => {
         const settings = { ...initSettings({}), thinking: 'disabled', povEnabled, povName: '小林' };
         const { messages } = compilePrompt(settings, story);
         const system = messages[0].content;
@@ -16,7 +16,7 @@ for (const povEnabled of [false, true]) {
         assert.ok(sheet);
         assert.deepEqual(sheet.trim().split('\n').filter(s => !/^\d+｜/.test(s)).map(s => s.split('：')[0]), fields);
         assert.match(sheet, povEnabled ? /我只露出接信的手/ : /The traveler in navy hands a letter/);
-        assert.match(messages.at(-1).content, /逐镜填写六项/);
+        assert.match(messages.at(-1).content, /逐镜填写九项/);
         settings.thinking = 'max';
         assert.deepEqual(compilePrompt(settings, story).messages, messages);
     });
@@ -120,7 +120,7 @@ test('two adjacent examples reuse the English action and end each frame at its i
                 assert.ok(action.toLowerCase().includes(parts[3]));
             }
         }
-        assert.match(sheets[1], /visible=none｜girl｜the stationmaster｜只见右手/);
+        assert.match(sheets[1], /visible=none｜girl｜the right hand｜只见右手/);
         assert.doesNotMatch(images[1], /<viewer>|<character_2>/);
         assert.match(images[1], /<visible>none<\/visible>/);
     }
