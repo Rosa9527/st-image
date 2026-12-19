@@ -1,11 +1,23 @@
 const key = value => value.trim().normalize('NFKC').toLowerCase().replace(/\s+/g, ' ');
 
+// A saved scene is tokenized again when applying the current style. Treat
+// each complete section as one token, including any commas inside it.
+const sceneSection = /^<(main_action|camera|layout|environment|lighting)>/;
+
 // Keep weighted spans, grouped tags and literal lettering intact.
 export function captionTags(input) {
     const parts = [];
     let start = 0, depth = 0, weighted = false;
     for (let i = 0; i < input.length; i++) {
         if (input[i] === '\\') { i++; continue; }
+        if (input[i] === '<') {
+            const name = sceneSection.exec(input.slice(i))?.[1];
+            if (name) {
+                const close = '</' + name + '>';
+                const end = input.indexOf(close, i + name.length + 2);
+                if (end !== -1) { i = end + close.length - 1; continue; }
+            }
+        }
         if (input.startsWith('::', i)) { weighted = !weighted; i++; continue; }
         if ('([{'.includes(input[i])) depth++;
         if (')]}'.includes(input[i])) depth = Math.max(0, depth - 1);
@@ -37,7 +49,7 @@ export function characterCaption(tags) {
         !(key(tag) === 'male' && keys.has('boy'))).join(', ');
 }
 
-export function sceneCaption(scene, action = '', style = '') {
+export function sceneCaption(scene, action = '', style = '', keepTags = true) {
     const tags = uniqueTags(captionTags(scene));
     const heads = [], rest = [];
     let count = 0;
@@ -60,7 +72,25 @@ export function sceneCaption(scene, action = '', style = '') {
     const styleTags = captionTags(style);
     const intro = prefix.length ? [...prefix, ...heads, ...styleTags] : [...styleTags, ...heads];
     const event = rest.length ? action.trim().replace(/([a-z]{2,})\.$/i, '$1') : action.trim();
-    return uniqueTags([...intro, event, ...rest]).join(', ');
+    const parts = uniqueTags([...intro, event, ...rest]);
+    if (keepTags !== false) return parts.join(', ');
+    return parts.map(part => {
+        const name = sceneSection.exec(part)?.[1];
+        return name && part.endsWith('</' + name + '>') ? part.slice(name.length + 2, -name.length - 3) : part;
+    }).join(', ');
+}
+
+// Leave global tags and final lettering outside the descriptive sections.
+// Flat scenes from older presets retain the original action/tag ordering.
+export function layeredScene(base, main, fields) {
+    if (!fields) return sceneCaption(base, main);
+    const tags = captionTags(base);
+    const lettering = /^text\s*:/i.test(tags.at(-1)) ? tags.pop() : '';
+    for (const [name, value] of Object.entries({ main_action: main, ...fields })) {
+        if (value) tags.push(`<${name}>${value}</${name}>`);
+    }
+    if (lettering) tags.push(lettering);
+    return sceneCaption(tags.join(', '));
 }
 
 // These wrappers are literal text in the existing character caption. No
@@ -82,7 +112,7 @@ function characterText(prompt, keepTags) {
 // retaining the connection settings in the log.
 export function novelCaptions(config, shot) {
     return {
-        input: sceneCaption(shot.scene, '', config.style),
+        input: sceneCaption(shot.scene, '', config.style, config.sceneXml),
         negative: config.negative.trim(),
         characters: shot.characters.map(({ prompt, uc }) => ({ prompt: characterText(prompt, config.characterXml), uc: uc || '' })),
     };

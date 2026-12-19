@@ -197,20 +197,38 @@ AI 建档、剧情分析和连接测试共用 **LLM → 最大输出 Token**，�
 | 画面资料 | 用在正式分镜的哪个位置 |
 |---|---|
 | 定格瞬间 | 选定正文位置和这一镜区别于前一镜的画面变化 |
-| 机位纵深 | 确定观察位置、视线和近远参照。第一人称时另记自身入画的部位或“无” |
-| 画框边界 | 明确焦点、必须同框的接触点、裁切边缘和景别 |
+| 机位纵深 | 将视线方向写入 `camera`，将近远参照写入 `layout`。第一人称时另记自身入画的部位或“无” |
+| 画框边界 | 按必须同框的接触点和裁切边缘确定 `camera` 中的焦点与景别 |
 | 清晰范围 | 根据距离、光线和遮挡区分清晰五官、轮廓和局部，决定各人的 `visible` |
 | 入镜人物 | 一人一行，标明档案、计数标签、英文画面称呼和可见范围，行号对应 `character_N` |
 | 人数标签 | 按计数标签列出本镜行号，仅将箭头右侧的合计写入 `scene_composition` |
 | 接触关系 | 按行号明确双方的部位、支点和道具归属，分别写入个人动作 |
 | 动作归属 | 用英文画面称呼写出一句完整动作，原句沿用到 `main_action` |
-| 环境光线 | 场地、物件和光线写入 `scene_composition` |
+| 环境光线 | 场地与物件写入 `environment`，光源与照亮区域写入 `lighting` |
 
 例如从男性观察者的视角看两位女旅客交谈，纯旁观时是 `pov, 2girls`。当他的手伸入画面接信时，增加一行来源为 `viewer` 的人物，合计变为 `pov, 2girls, 1boy`。若观察者在第 2 行，检查表写 `girl[1,3] boy[2] → 2girls, 1boy`。括号内是本镜行号，与档案编号无关。英文绘图词用位置、姿态或服饰区分原创人物，保留同人角色的识别标签。
 
 在 **日志 → 上次 LLM 原始输出** 可查看实际填写的内容。检查表不写入聊天，也不发给 NovelAI。旧模型回复只含正式分镜时仍可解析。已有分镜直接重绘会沿用原提示词，重新分析剧情才会请求新的检查表。
 
-正式分镜中，`main_action` 描述主要事件，插件将它和 `scene_composition` 合为场景提示词。旧预设仍可把动作直接写在场景层。
+### V5 场景与构图
+
+正式分镜先写 `main_action`，再在 `scene_composition` 内写公共标签和四段构图。插件取出容器里的内容，与事件合成一条主提示词。人数、`pov` 和画风等公共标签放在各段之前。需要画面文字时，把原文放在最后，例如 `Text: STOP, WAIT`。
+
+| 标签 | 描述内容 |
+|---|---|
+| `<main_action>` | 谁对谁做了什么，定格在动作的哪一刻 |
+| `<camera>` | 景别、视线方向和一个焦点 |
+| `<layout>` | 相对位置、远近、遮挡和接触点 |
+| `<environment>` | 取景范围内的场地、背景和道具状态 |
+| `<lighting>` | 光源方向、照亮的区域与明暗关系 |
+
+例如，第一人称接信的主提示词可以写成
+
+```text
+pov, 1girl, 1boy, <main_action>The stationmaster hands the viewer a letter.</main_action>, <camera>close-up, looking down at the letter</camera>, <layout>viewer’s fingers at the bottom edge, letter in the center, stationmaster’s hand beyond it</layout>, <environment>train platform, worn wooden bench</environment>, <lighting>warm side light on the envelope</lighting>
+```
+
+### 角色外貌的可见范围
 
 每个已关联档案的人物可分别设置 `visible`。正面清晰时用 `all`，背影可用 `identity,hair`，局部镜头不需要外貌时用 `none`。还可以从 `identity,face,eyes,nose,hair` 中选取可见项。没有档案的人物省略 `profile`。
 
@@ -232,7 +250,11 @@ AI 建档、剧情分析和连接测试共用 **LLM → 最大输出 Token**，�
 girl, on the left, back to viewer, <appearance>black hair, long braid</appearance>, <outfit>navy coat</outfit>, <action>extending a letter toward the stationmaster</action>
 ```
 
-**NovelAI → 保留角色 XML 标签 · 实验** 默认开启。关闭后绘制和重绘只去掉这三对标签，段落内容仍保留。切换不会重写已保存的分镜。对比时可固定非零种子，保持其余绘图参数不变，重绘同一张图。重绘成功会替换楼层当前的插图。
+### 对比标签效果
+
+在 **NovelAI → 绘图词格式 · 实验** 中，可独立切换 **保留场景 XML 标签** 和 **保留角色 XML 标签**。两项默认开启。关闭某项后，绘制和重绘时只去掉对应的标签，段落内容仍保留。切换不会重写已保存的分镜。旧版纯文本分镜可继续重绘，重新分析剧情后才会生成新的分段。
+
+对比时可固定非零种子，保持其余绘图参数不变，只切换一项并重绘同一张图。重绘成功会替换楼层当前的插图。
 
 场景、角色正面词和负面词沿用原有 API 字段。检查表、档案编号、`visible` 和 `viewer` 标记均不进入绘图词。查看 **日志 → 绘图词** 可核对分析时的组装结果。旧分镜仍可使用原有纯文本。
 
@@ -251,7 +273,7 @@ girl, on the left, back to viewer, <appearance>black hair, long braid</appearanc
 人数标签：girl[1,2] → 2girls
 接触关系：1 与 2 各捏住信的一端
 动作归属：The traveler in navy hands a letter to the stationmaster, each holding one end.
-环境光线：站台，傍晚侧光。
+环境光线：站台与后方轨道｜傍晚侧光照过站台。
   </image_think>
   <image>
     <paragraph>2</paragraph>
@@ -259,7 +281,12 @@ girl, on the left, back to viewer, <appearance>black hair, long braid</appearanc
     <title_styled>交接来信</title_styled>
     <prompts>
       <main_action>The traveler in navy hands a letter to the stationmaster, each holding one end.</main_action>
-      <scene_composition>2girls, medium shot, focus on the letter between their hands, traveler on the left, stationmaster on the right, train platform, evening side light</scene_composition>
+      <scene_composition>2girls,
+        <camera>medium shot, eye level, focus on the letter between their hands</camera>,
+        <layout>traveler on the left, letter in the center, stationmaster on the right</layout>,
+        <environment>train platform, tracks in the background</environment>,
+        <lighting>warm evening light from the side across the platform</lighting>
+      </scene_composition>
       <character_1><profile>C1</profile><visible>identity,hair</visible><prompt>girl, on the left, back to viewer, <outfit>navy coat</outfit>, <action>extending a letter toward the stationmaster</action></prompt></character_1>
       <character_2><profile>C2</profile><visible>all</visible><prompt>girl, on the right, facing forward, <outfit>station uniform</outfit>, <action>holding the other end of the letter, gentle smile</action></prompt></character_2>
     </prompts>
