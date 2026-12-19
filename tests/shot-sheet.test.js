@@ -15,7 +15,7 @@ for (const povEnabled of [false, true]) {
         const sheet = system.match(/<images>\s*<image_think>([\s\S]*?)<\/image_think>\s*<image>/)?.[1];
         assert.ok(sheet);
         assert.deepEqual(sheet.trim().split('\n').filter(s => !/^\d+｜/.test(s)).map(s => s.split('：')[0]), fields);
-        assert.match(sheet, povEnabled ? /我只露出接信的手/ : /旅客拿着信递出/);
+        assert.match(sheet, povEnabled ? /我只露出接信的手/ : /The traveler in navy hands a letter/);
         assert.match(messages.at(-1).content, /逐镜填写六项/);
         settings.thinking = 'max';
         assert.deepEqual(compilePrompt(settings, story).messages, messages);
@@ -92,7 +92,33 @@ test('the example itself carries each row and its grouped count into XML before 
 test('unregistered actors in the demonstration stay free of invented profile references', () => {
     const settings = { ...initSettings({}), povEnabled: true, povName: '小林' };
     const system = compilePrompt(settings, story).messages[0].content;
-    assert.equal(system.match(/无档案｜girl/g).length, 2);
+    assert.equal(system.match(/无档案｜girl/g).length, 3);
     assert.doesNotMatch(system, /<profile>|<visible>|visible=/);
     assert.match(system, /纯旁观.*pov, 2girls/);
+});
+
+test('two adjacent examples reuse the English action and end each frame at its image', () => {
+    for (const povEnabled of [true, false]) {
+        const settings = { ...initSettings({}), povEnabled, povName: '旅人', povType: 'boy',
+            profiles: [{ name: '站长', keywords: ['站长'], dna: 'girl' }, { name: '旅客', keywords: ['旅客'], dna: 'girl' }] };
+        const system = compilePrompt(settings, { lines: [{ text: '站长与旅客' }] }).messages[0].content;
+        const xml = system.match(/<images>\s*<image_think>[\s\S]*?<\/images>/)[0];
+        const sequence = xml.match(/<\/?(?:image_think|image|images)>/g);
+        const frame = ['<image_think>', '</image_think>', '<image>', '</image>'];
+        assert.deepEqual(sequence, ['<images>', ...frame, ...frame, '</images>']);
+        const sheets = [...xml.matchAll(/<image_think>([\s\S]*?)<\/image_think>/g)].map(m => m[1]);
+        const images = [...planXml(xml).matchAll(/<image>([\s\S]*?)<\/image>/g)].map(m => m[1]);
+        for (const [i, sheet] of sheets.entries()) {
+            const action = sheet.match(/动作归属：(.+)/)[1];
+            assert.ok(images[i].includes('<main_action>' + action + '</main_action>'));
+            for (const row of sheet.match(/^\d+｜.+$/gm)) {
+                const parts = row.split('｜');
+                assert.equal(parts.length, 5);
+                assert.ok(action.toLowerCase().includes(parts[3]));
+            }
+        }
+        assert.match(sheets[1], /visible=none｜girl｜the stationmaster｜只见右手/);
+        assert.doesNotMatch(images[1], /<viewer>|<character_2>/);
+        assert.match(images[1], /<visible>none<\/visible>/);
+    }
 });
