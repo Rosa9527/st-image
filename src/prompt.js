@@ -1,3 +1,4 @@
+import { sheetRules, sampleSheet } from './shot-sheet.js';
 import { resolveViewpoint, povEntries, povRules, povComposition, povPerson, viewerCaption } from './pov.js';
 import { layeredCaption, layeredScene } from './captions.js';
 import { normalizeCharacters, readPerson, readScene } from './character-xml.js';
@@ -36,18 +37,6 @@ const frameRules = `一镜一瞬间。围绕事件选择一张静止画面能证
 先定一个景别和一个主要焦点，画框刚好容纳所有关键接触点。人物的位置和可见部位从画框内确定，远处背景只留能辨认的轮廓。按画面顺序给可见人物编号。用同一组可见称呼贯穿英文描述，如 the traveler in navy、the stationmaster，不使用原创角色姓名、拼音或 C 编号。同人主标签和画内文字照常保留。
 main_action 是一句独立的英文画面描述：行动者、当下动作、对象及接触关系。各自的 character_N 写本人这一刻的姿势、所持物、可见衣着和表情。例如仅拍交接的双手时，两人各写 hands only 和自己的动作，焦点是两手之间的信。每人选一个固定计数标签，取值为 girl、boy、other。档案中的 woman、female 与 girl 归到同一组 girl，man、male 与 boy 归到 boy。英文称呼另用自然短语，如 the older woman。人物 prompt 用计数标签开头，场景按组写合计。空景只描述景物。`;
 
-const sheetRules = `逐镜检查表是本镜的画面资料。一个 images 根节点里交替排列两种同级元素。先写 image_think 的九项画面事实，闭合后写 image。每镜以 </image> 结束，下一镜另起一行。
-定格瞬间：P 行号｜一张静止插画中最能说明事件的状态。连续镜写明这一刻新出现的可见变化。
-机位纵深：眼睛或相机所在位置｜朝向｜从近到远的可见参照。把观看方向和人物移动方向分开。
-画框边界：焦点与必要接触点｜边缘裁到哪里｜容得下这些部位的景别。原文明示视野、狭窄光区或遮挡时以此划定边界，光只照到手就把画框收至手腕。只见交接点用特写；若从脚边一直看到远端脸部，按实际纵深取景。画外人物留在画外。
-清晰范围：逐人填写画框内实际辨认的部分。按距离、光照与遮挡区分五官清晰、只辨轮廓、仅见局部。暗处或远处看不清的五官不进入档案选项。
-入镜人物：每个可见人物一行，从左到右。序号｜人物及来源｜计数标签｜英文画面称呼｜画内位置、朝向、可见部位和状态。已建档者按清晰范围附对应 visible 取值。英文称呼取本镜可见特征，同装束时用 the dancer on the left 等位置区分。只见手时用 the hand on the left 等局部称呼。空景填无。
-人数标签：按计数标签列出各组的本镜行号，箭头右边写合计。每个行号恰好出现一次，局部入画与全身入画各算一人。空景填无。
-接触关系：用行号和具体部位标记谁持有什么、触及谁的哪个部位、各自的支点。多组关系分开记录，无接触填无。
-动作归属：直接写 main_action 的英文原句。从画面称呼中取主语和对象，用动作及所有格还原接触关系。只描述同时成立的状态。空景写景物状态。
-环境光线：地点与物件状态｜光源、方向、明暗及照亮的区域。延续同一场景里的光线，依据原文更新变化。
-正式 XML 沿用同一份画面资料。只取人数标签箭头右侧的合计放入 scene_composition（空景省略），画框边界与焦点交给 camera，机位纵深和入镜人物的站位交给 layout，环境光线分写在 environment 和 lighting。动作归属原句直接填入 main_action。每行人物对应同号 character_N，保留其可见范围和动作。正式英文可独立成图。`;
-
 const sceneRules = `V5 场景与构图。main_action 写一句能独立成立的英文事件，保持在 scene_composition 前。两者合成一个主提示词，个人细节由各自人物层提供。
 scene_composition 开头保留本镜的分类、人数、pov 等公共标签。随后按顺序各写一段简洁英文，以下标签都在 scene_composition 内。
 <camera>一个景别、观察高度和方向、一个明确焦点。焦点可以是动作接触处，取景边界应容得下它。</camera>
@@ -75,23 +64,29 @@ function shotExample(profiles, viewpoint, withSheet) {
         : '从旅客背后看向站长｜近处旅客背影，中间是信，远处站长面向镜头';
     const bounds = pov ? '焦点是信，容纳我的手和站长正脸｜下缘到我的指尖，右缘到旅客肩部｜半身景'
         : '焦点在两人手中的信，容纳双方手臂｜上至头顶，下至腰部｜中景';
-    const clarity = '站长正脸清晰，旅客只见背影' + (pov ? '，我的手在近处' : '');
-    const contact = pov ? '1 捏住信封一端，2 指尖触及另一端，3 站在右侧' : '1 与 2 各捏住信的一端';
+    const clarity = pov ? '站长＝正脸与上身、递信的手｜我＝接信的手｜旅客＝背面头肩'
+        : '旅客＝背面头肩与手臂｜站长＝正脸、上身与接信的手';
+    const observer = pov && { pose: '我站在站长对面', sight: '双眼平视前方递来的信', crop: '接信的手从下缘伸向信角' };
+    const contact = pov ? '1 捏住信封一端，2 指尖触及另一端' : '1 与 2 各捏住信的一端';
     const traveler = {
         name: '旅客', label: 'the traveler in navy', type: 'girl', profile: profiles[pov ? 1 : 0], visible: 'identity,hair',
-        position: pov ? '右侧背影，头肩，藏青外套' : '左侧背影，上半身，藏青外套',
+        position: pov ? '右侧背影，只见头肩' : '左侧背影，上半身',
+        notes: pov ? '姿态：背对镜头站在站长身旁' : '姿态：面向站长，手臂前伸\n手部：捏住信的一端\n互动：向 2 递信',
         prompt: pov ? 'on the right, back to viewer, head and shoulders only' : 'on the left, back to viewer',
         outfit: 'navy coat', action: pov ? 'standing beside the stationmaster' : 'extending a letter toward the stationmaster',
     };
     const stationmaster = {
         name: '站长', label: 'the stationmaster', type: 'girl', profile: profiles[pov ? 0 : 1], visible: 'all',
-        position: (pov ? '正前方' : '右侧') + '正面上半身，制服，微笑',
+        position: (pov ? '正前方' : '右侧') + '正面上半身，五官清晰',
+        notes: (pov ? '姿态：面向我伸手\n手部：持信递向前方\n互动：信角触到 2 的指尖'
+            : '姿态：面向旅客\n手部：接住信的另一端\n互动：与 1 共同持信') + '\n表情视线：微笑',
         prompt: pov ? 'center, facing viewer, upper body' : 'on the right, facing forward',
         appearance: 'short auburn hair', outfit: 'station uniform', action: pov ? 'extending a letter toward the viewer, gentle smile'
             : 'holding the other end of the letter, gentle smile',
     };
     const viewer = {
         name: '我', label: 'the viewer', type: viewerType, viewer: true, position: '近处，我只露出接信的手',
+        notes: '手部：从下缘伸向画面中央\n互动：指尖触到 1 递来的信角',
         prompt: 'pov, out of frame, hand only', action: 'fingertips touching the letter held by the stationmaster',
     };
     const people = pov ? [stationmaster, viewer, traveler] : [traveler, stationmaster];
@@ -104,13 +99,15 @@ function shotExample(profiles, viewpoint, withSheet) {
         environment: 'train platform, tracks in the background',
         lighting: 'warm evening light from the side across the platform',
     };
-    const first = sampleFrame({ paragraph: 2, quote, title: '交接来信', moment, camera, bounds, clarity, contact, people, count, main, scene }, pov, withSheet);
+    const first = sampleFrame({ paragraph: 2, quote, title: '交接来信', moment, camera, bounds, clarity, observer, contact, people, count, main, scene }, pov, withSheet);
     const second = withSheet ? sampleFrame({
         paragraph: 3, quote: '站长的右手压下红色扳柄', title: '发车信号', moment: '红色扳柄压到底',
         camera: '站在信号台前｜俯看台面，手在扳柄上方',
         bounds: '右手与红色扳柄｜手腕处截断，远缘止于台面｜特写',
-        clarity: '只见站长的右手，手指和扳柄清晰', contact: '1 右手按住扳柄顶部',
-        people: [{ ...stationmaster, visible: 'none', position: '只见右手', label: 'the right hand', prompt: 'right hand only', appearance: '', outfit: '', action: 'pressing the red lever down' }],
+        clarity: '站长＝右手',
+        observer: pov && { pose: '我站在信号台前，已收回手', sight: '低头俯看红色扳柄' },
+        contact: '1 右手按住扳柄顶部',
+        people: [{ ...stationmaster, visible: 'none', position: '只见右手，手指清晰', notes: '手部：从上方按住红色扳柄，手腕出框', label: 'the right hand', prompt: 'right hand only', appearance: '', outfit: '', action: 'pressing the red lever down' }],
         count: '1girl', main: 'The right hand presses the red lever down.',
         scene: {
             camera: 'close-up, looking down, focus on the red lever',
@@ -125,29 +122,9 @@ function shotExample(profiles, viewpoint, withSheet) {
 </images>`;
 }
 
-function sampleFrame({ paragraph, quote, title, moment, camera, bounds, clarity, contact, people, count, main, scene }, pov, withSheet) {
-    const rows = people.map((p, i) => {
-        const source = p.viewer ? 'viewer' : p.profile ? p.profile.ref + ' visible=' + p.visible : '无档案';
-        return [i + 1, p.name + ' ' + source, p.type, p.label, p.position].join('｜');
-    });
-    const groups = ['girl', 'boy', 'other'].flatMap(type => {
-        const slots = people.flatMap((p, i) => p.type === type ? [i + 1] : []);
-        return slots.length ? [type + '[' + slots.join(',') + ']'] : [];
-    });
-    const sheet = withSheet ? `
-<image_think>
-定格瞬间：P${paragraph}｜${moment}
-机位纵深：${camera}${pov ? (people.some(p => p.viewer) ? '｜自身入画：接信的手' : '｜自身入画：无') : ''}
-画框边界：${bounds}
-清晰范围：${clarity}
-入镜人物：
-${rows.join('\n')}
-人数标签：${groups.join(' ')} → ${count}
-接触关系：${contact}
-动作归属：${main}
-环境光线：${paragraph === 2 ? '站台与后方轨道｜傍晚侧光照过站台' : '信号台金属面板｜暖色侧光落在扳柄上'}。
-</image_think>
-` : '';
+function sampleFrame(frame, pov, withSheet) {
+    const { paragraph, quote, title, people, count, main, scene } = frame;
+    const sheet = withSheet ? sampleSheet(frame) : '';
     const characters = people.map((p, i) => {
         const source = p.viewer ? '<viewer>true</viewer>' : p.profile
             ? `<profile>${p.profile.ref}</profile><visible>${p.visible}</visible>` : '';
@@ -170,7 +147,7 @@ function outputRules(profiles, viewpoint, withSheet) {
         ? `matched_profiles 是候选档案。入镜者匹配时将其 ref 写入 profile，visible 按本镜取景选：仅手脚用 none，躯干可见且头部出框用 identity，远处或背影用 identity,hair，正面五官完整清晰用 all，其余从 identity,face,eyes,nose,hair 中选可见项。固定外貌由插件按 visible 合入，prompt 补类型、可见状态与动作。未匹配者省略 profile 和 visible，按正文描述。`
         : '本轮无匹配档案，省略 profile 和 visible，按正文写可见外貌。';
     const contract = `只返回一个完整的 images 根节点，按正文顺序放置各镜。每个 image 的 paragraph 填正文行号数字，regex 逐字摘录该行连续 8–15 字（短行用全句），title_styled 填简短中文标题。prompts 内依次写 main_action、scene_composition、人物层。每镜 character_N 从 1 连续编号，独立于档案编号。每人一对同号起止标签，内含一个 prompt，以 girl / boy / other 中的对应类型开头。XML 文本中的 & 和 < 要转义。`;
-    return [viewpoint && povRules, frameRules, identity, contract, sceneRules, layerRules, withSheet && sheetRules,
+    return [viewpoint && povRules, frameRules, identity, contract, sceneRules, layerRules, withSheet && sheetRules(viewpoint),
         shotExample(profiles, viewpoint, withSheet)].filter(Boolean).join('\n\n');
 }
 
@@ -222,8 +199,8 @@ export function compilePrompt(config, { lines, history, user }) {
         const type = viewpoint.type ? `该层类型为 ${viewpoint.type}，全轮一致` : '沿用正文中该人物的类型';
         append('user', `所有分镜固定从${viewpoint.name}的双眼看出去，逐镜保留 pov。机位记录本人的姿势。画内能看见自己的手等部位时，才将该局部计入一层 viewer，${type}。纯旁观时省略该层。取景有纵深时在 scene_composition 的 camera 写清从哪端看向哪端，layout 写清什么在近处、什么在远处。`);
     }
-    if (withSheet && viewpoint) append('user', '机位纵深末尾填「自身入画：具体部位或无」。填了部位就在入镜人物中给 viewer 单独一行，再和其他人一起分组；填无时观察者只提供视角。');
-    if (withSheet) append('user', '每镜按 image_think → image 成对输出，逐镜填写九项。按画框边界与清晰范围选 visible，按接触关系分配各自的 action。人物行、分组行号、character_N 一一对应，沿用箭头右侧的合计和英文动作原句。');
+    if (withSheet && viewpoint) append('user', '每镜在 shot_design 后填 viewer_frame。自身入画时给该局部一份来源为 viewer 的人物资料，一起分组。自身入画为无时只保留视角。');
+    if (withSheet) append('user', '每镜按 image_think → image 成对输出。设计稿依次写 shot_design、逐人资料 person_N 和 shot_summary。先定光区和画框，再按清晰范围填 visible 与可见动作。只有写明正脸清晰的人物才记录神态。人物编号、分组编号、character_N 一一对应，沿用箭头右侧的合计和英文动作原句。');
     append('user', 'scene_composition 内依次写公共标签、camera、layout、environment、lighting。每人的 prompt 先写位置与可见部位。已建档者由插件补 appearance，直接写可见的 outfit 与 action。');
     append('user', `按以上正文返回 XML，本轮上限 ${config.count} 张。`);
     return { messages, profiles, active, viewpoint };
@@ -248,12 +225,12 @@ export function planXml(raw) {
     let text = '', cursor = 0, inSheet = false;
     for (const token of result.matchAll(/<(\/?)image_think\b[^>]*>/gi)) {
         const closing = Boolean(token[1]);
-        if (closing !== inSheet) throw new Error('逐镜检查表标签不匹配，请查看日志');
+        if (closing !== inSheet) throw new Error('分镜设计稿标签不匹配，请查看日志');
         if (!inSheet) text += result.slice(cursor, token.index);
         inSheet = !closing && !/\/\s*>$/.test(token[0]);
         cursor = token.index + token[0].length;
     }
-    if (inSheet) throw new Error('逐镜检查表标签未闭合，请查看日志');
+    if (inSheet) throw new Error('分镜设计稿标签未闭合，请查看日志');
     text += result.slice(cursor);
     return text.match(/<images>[\s\S]*?<\/images>/i)?.[0] ?? text.trim().match(/^<images\s*\/>$/i)?.[0];
 }

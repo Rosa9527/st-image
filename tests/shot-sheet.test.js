@@ -5,18 +5,27 @@ import { compilePrompt, planXml, parsePlan } from '../src/prompt.js';
 import { exportPreset, importPresets } from '../src/presets.js';
 
 const story = { lines: [{ text: '站长把信递到我面前。' }] };
-const fields = ['定格瞬间', '机位纵深', '画框边界', '清晰范围', '入镜人物', '人数标签', '接触关系', '动作归属', '环境光线'];
+const fields = ['定格瞬间', '机位纵深', '光影范围', '画框边界', '场地物件', '清晰范围'];
 
 for (const povEnabled of [false, true]) {
-    test('the nine-field example precedes the matching image even with thinking off, POV=' + povEnabled, () => {
+    test('the scene, viewer, cast and summary precede the matching image even with thinking off, POV=' + povEnabled, () => {
         const settings = { ...initSettings({}), thinking: 'disabled', povEnabled, povName: '小林' };
         const { messages } = compilePrompt(settings, story);
         const system = messages[0].content;
         const sheet = system.match(/<images>\s*<image_think>([\s\S]*?)<\/image_think>\s*<image>/)?.[1];
         assert.ok(sheet);
-        assert.deepEqual(sheet.trim().split('\n').filter(s => !/^\d+｜/.test(s)).map(s => s.split('：')[0]), fields);
+        const sections = [...sheet.matchAll(/<(\w+)>([\s\S]*?)<\/\1>/g)];
+        const names = ['shot_design', 'person_1', 'person_2', 'shot_summary'];
+        if (povEnabled) {
+            names.splice(1, 0, 'viewer_frame');
+            names.splice(-1, 0, 'person_3');
+        }
+        assert.deepEqual(sections.map(m => m[1]), names);
+        assert.deepEqual(sections[0][2].trim().split('\n').map(s => s.split('：')[0]), fields);
+        assert.match(sections.at(-1)[2], /人数标签：.+\n接触关系：.+\n动作归属：.+/);
+        assert.match(sheet, /姿态：.+\n手部：.+\n互动：.+\n表情视线：/);
         assert.match(sheet, povEnabled ? /我只露出接信的手/ : /The traveler in navy hands a letter/);
-        assert.match(messages.at(-1).content, /逐镜填写九项/);
+        assert.match(messages.at(-1).content, /image_think → image.+shot_design.+person_N.+shot_summary/);
         settings.thinking = 'max';
         assert.deepEqual(compilePrompt(settings, story).messages, messages);
     });
@@ -33,7 +42,7 @@ test('old presets opt in by default and the fixed switch survives export and imp
     assert.equal(settings.presets[0].fixed.shotSheet, false);
     for (const povEnabled of [false, true]) {
         Object.assign(settings, { povEnabled, povName: '小林' });
-        assert.doesNotMatch(text(), /image_think|逐镜检查表/);
+        assert.doesNotMatch(text(), /image_think|逐镜检查表|分镜设计稿|shot_design|viewer_frame|person_\d|shot_summary/);
         assert.match(text(), /<images><image>/);
     }
 });
@@ -120,6 +129,7 @@ test('two adjacent examples reuse the English action and end each frame at its i
                 assert.ok(action.toLowerCase().includes(parts[3]));
             }
         }
+        assert.doesNotMatch(sheets[1], /衣着：|表情视线：|外貌：|<person_2>/);
         assert.match(sheets[1], /visible=none｜girl｜the right hand｜只见右手/);
         assert.doesNotMatch(images[1], /<viewer>|<character_2>/);
         assert.match(images[1], /<visible>none<\/visible>/);
@@ -136,10 +146,42 @@ test('the viewer crop is decided before grouping and group annotations stay in t
     const sheets = [...xml.matchAll(/<image_think>([\s\S]*?)<\/image_think>/g)].map(m => m[1]);
     assert.match(sheets[0], /自身入画：接信的手[\s\S]*2｜我 viewer｜boy[\s\S]*girl\[1,3\] boy\[2\] → 2girls, 1boy/);
     assert.match(sheets[1], /自身入画：无[\s\S]*girl\[1\] → 1girl/);
-    assert.doesNotMatch(planXml(xml), /自身入画|girl\[|boy\[|→/);
+    assert.match(sheets[0], /<viewer_frame>[^<]+人物层 2\n<\/viewer_frame>/);
+    assert.doesNotMatch(sheets[1], /人物层 \d|我 viewer/);
+    assert.doesNotMatch(planXml(xml), /自身入画|girl\[|boy\[|→|shot_design|viewer_frame|person_\d|shot_summary/);
     settings.povEnabled = false;
     assert.doesNotMatch(plan(), /自身入画/);
     settings.povEnabled = true;
     settings.presets[0].fixed.shotSheet = false;
     assert.doesNotMatch(plan(), /自身入画|girl\[|箭头右侧/);
+});
+
+test('person cards carry over only visible details and share their formal scene and layer numbers', () => {
+    for (const profiles of [[], [{name: '站长', keywords: ['站长'], dna: 'girl'}]]) {
+        const settings = { ...initSettings({}), povEnabled: true, povName: '小林', profiles };
+        const system = compilePrompt(settings, story).messages[0].content;
+        const pairs = [...system.matchAll(/<image_think>([\s\S]*?)<\/image_think>\s*<image>([\s\S]*?)<\/image>/g)];
+        assert.equal(pairs.length, 2);
+        for (const [, sheet, shot] of pairs) {
+            for (const [field, tag] of [['场地物件', 'environment'], ['光影范围', 'lighting']]) {
+                const value = sheet.split(field + '：')[1].split('\n')[0];
+                assert.ok(shot.includes('<' + tag + '>' + value + '</' + tag + '>'));
+            }
+            const cards = [...sheet.matchAll(/<person_(\d+)>([\s\S]*?)<\/person_\1>/g)];
+            assert.equal(cards.length, shot.match(/<character_\d+>/g).length);
+            for (const [, n, card] of cards) {
+                const actor = shot.split('<character_' + n + '>')[1].split('</character_' + n + '>')[0];
+                assert.ok(card.trim().startsWith(n + '｜'));
+                assert.equal(card.includes('外貌：'), actor.includes('<appearance>'));
+                assert.equal(card.includes('衣着：'), actor.includes('<outfit>'));
+                assert.match(card, /手部：|姿态：/);
+            }
+        }
+    }
+});
+
+test('an empty scene may omit all person cards and the design never enters the formal XML', () => {
+    const shot = '<image><prompts><scene_composition><camera>wide shot</camera></scene_composition></prompts></image>';
+    const sheet = '<image_think><shot_design>空站台</shot_design><shot_summary>人数标签：无</shot_summary></image_think>';
+    assert.equal(planXml('<images>' + sheet + shot + '</images>'), '<images>' + shot + '</images>');
 });
