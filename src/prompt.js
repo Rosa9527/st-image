@@ -32,18 +32,18 @@ export function builtinPreset() {
     return preset('内置分镜 · V5 Full 2.1', rules.map(([name, content]) => ({ name, content, role: 'system' })));
 }
 
-const frameRules = `一镜一瞬间。围绕事件选择一张静止画面能证明的变化，如“信还在递信者手里”到“双方捏住信的两端”。每镜只取其中一刻。相邻镜头以新出现的动作、位置或结果相区分，画面相同就合成一镜。
-先定一个景别和一个主要焦点，画框决定哪些人、哪些部位可见。按画面顺序给可见人物编号。用同一组可见称呼贯穿英文描述，如 the traveler in navy、the stationmaster，不使用原创角色姓名、拼音或 C 编号。同人主标签和画内文字照常保留。
-main_action 是一句独立的英文画面描述：行动者、当下动作、对象及接触关系。各自的 character_N 写本人这一刻的姿势、所持物、可见衣着和表情。例如仅拍交接的双手时，两人各写 hands only 和自己的动作，焦点是两手之间的信。人数按本镜人物层的类型汇总，每种类型写一个总数。空景只描述景物。`;
+const frameRules = `一镜一瞬间。围绕事件选择一张静止画面能证明的变化，把连续动作定格在最有信息的一刻。例如放回钥匙再关抽屉，画面是抽屉半开，钥匙已躺在托盘上，一只手压着抽屉边缘。相邻镜头以新出现的动作、位置或结果相区分，画面相同就合成一镜。
+先定一个景别和一个主要焦点，画框刚好容纳所有关键接触点。人物的位置和可见部位从画框内确定，远处背景只留能辨认的轮廓。按画面顺序给可见人物编号。用同一组可见称呼贯穿英文描述，如 the traveler in navy、the stationmaster，不使用原创角色姓名、拼音或 C 编号。同人主标签和画内文字照常保留。
+main_action 是一句独立的英文画面描述：行动者、当下动作、对象及接触关系。各自的 character_N 写本人这一刻的姿势、所持物、可见衣着和表情。例如仅拍交接的双手时，两人各写 hands only 和自己的动作，焦点是两手之间的信。每人选一个固定计数标签，取值为 girl、boy、other。档案中的 woman、female 与 girl 归到同一组 girl，man、male 与 boy 归到 boy。英文称呼另用自然短语，如 the older woman。人物 prompt 用计数标签开头，场景按组写合计。空景只描述景物。`;
 
 const sheetRules = `逐镜检查表是本镜的画面资料。一个 images 根节点里交替排列两种同级元素。先写 image_think 的六项画面资料，闭合后写 image。每镜以 </image> 结束，下一镜另起一行。
-定格瞬间：P 行号｜本镜独有的可见变化。首镜写核心事件。
+定格瞬间：P 行号｜按下快门时各物体与人物的相对状态。首镜体现核心事件，后续体现可见变化。
 机位纵深：景别｜从哪里看向哪里｜近远参照、焦点与画面边界。
-入镜人物：从画面左到右，每个能指出可见部位的人占一行。序号｜人物及来源｜类型｜英文画面称呼｜画内位置、可见部位与状态。中文名字用于关联档案，已建档者附对应 visible 取值。英文称呼取画面可见的服饰、位置或姿态，同装束时用 the dancer on the left 等相对位置区分。空景填无。
-人数标签：把上面各行按 girl、boy、other 分组，填可直接使用的英文合计标签。例如两位女旅客对应 2girls，加一位男站长就是 2girls, 1boy。空景填无。
+入镜人物：从画面左到右，每个能指出可见部位的人占一行。序号｜人物及来源｜计数标签｜英文画面称呼｜画内位置、可见部位与状态。中文名字用于关联档案，已建档者附对应 visible 取值。英文称呼取画面可见的服饰、位置或姿态，同装束时用 the dancer on the left 等相对位置区分。空景填无。
+人数标签：按计数标签列出各组的本镜行号，箭头右边写合计。每个行号恰好出现一次，局部入画与全身入画各算一人。空景填无。
 动作归属：直接写 main_action 的英文原句。从上面的英文画面称呼中取主语和对象，写清动作和所属关系。机位信息留在构图中。空景写景物状态。
 环境光线：地点、关键物件、光源。
-正式 XML 沿用同一份画面资料。人数标签原样放入 scene_composition（空景省略），接上机位纵深和环境光线。动作归属的英文原句直接填入 main_action。入镜人物每行对应同号 character_N，沿用类型、档案与可见范围，补上该人的动作。正式英文能单独成图。`;
+正式 XML 沿用同一份画面资料。只取人数标签箭头右侧的合计放入 scene_composition（空景省略），接上机位纵深和环境光线。动作归属的英文原句直接填入 main_action。入镜人物每行对应同号 character_N，沿用类型、档案与可见范围，补上该人的动作。正式英文能单独成图。`;
 
 function shotExample(profiles, viewpoint, withSheet) {
     // Both views demonstrate a shared type and show how the crop selects DNA.
@@ -83,7 +83,7 @@ function shotExample(profiles, viewpoint, withSheet) {
         count: '1girl', main: "The stationmaster's right hand presses the red lever down.",
         scene: 'close-up, looking down, focus on the red lever',
     }, pov, withSheet) : '';
-    return `格式示例（独立虚构场景，站长和旅客都是女性，档案编号仅供演示）。${pov ? '本例中我的类型为 ' + viewerType + '。' : ''}
+    return `格式示例（独立虚构场景，站长和旅客都是女性${stationmaster.profile ? '，站长档案的 identity 以 woman 开头，档案编号仅供演示' : ''}）。${pov ? '本例中我的类型为 ' + viewerType + '。' : ''}
 [P2] 傍晚，站台上的斜阳照着穿制服微笑的女站长和藏青外套的旅客。${excerpt}${withSheet ? '\n[P3] ' + (pov ? '我收回手，低头看向信号台，' : '') + '站长的右手压下红色扳柄。' : ''}
 <images>${first}${second}
 </images>`;
@@ -94,13 +94,17 @@ function sampleFrame({ paragraph, quote, title, moment, camera, people, count, m
         const source = p.viewer ? 'viewer' : p.profile ? p.profile.ref + ' visible=' + p.visible : '无档案';
         return [i + 1, p.name + ' ' + source, p.type, p.label, p.position].join('｜');
     });
+    const groups = ['girl', 'boy', 'other'].flatMap(type => {
+        const slots = people.flatMap((p, i) => p.type === type ? [i + 1] : []);
+        return slots.length ? [type + '[' + slots.join(',') + ']'] : [];
+    });
     const sheet = withSheet ? `
 <image_think>
 定格瞬间：P${paragraph}｜${moment}
-机位纵深：${camera}
+机位纵深：${camera}${pov ? (people.some(p => p.viewer) ? '｜自身入画：接信的手' : '｜自身入画：无') : ''}
 入镜人物：
 ${rows.join('\n')}
-人数标签：${count}
+人数标签：${groups.join(' ')} → ${count}
 动作归属：${main}
 环境光线：站台，傍晚侧光。
 </image_think>
@@ -177,7 +181,8 @@ export function compilePrompt(config, { lines, history, user }) {
         const type = viewpoint.type ? `该层类型为 ${viewpoint.type}，全轮一致` : '沿用正文中该人物的类型';
         append('user', `所有分镜固定从${viewpoint.name}的双眼看出去，逐镜保留 pov。机位记录本人的姿势。画内能看见自己的手等部位时，才将该局部计入一层 viewer，${type}。纯旁观时省略该层。取景有纵深时在 scene_composition 写清从哪端看向哪端、什么在近处、什么在远处。`);
     }
-    if (withSheet) append('user', '每镜按 image_think → image 成对输出，逐镜填写六项。按行号写人物层，英文统一用画面称呼，直接沿用合计人数和英文动作原句。');
+    if (withSheet && viewpoint) append('user', '机位纵深末尾填「自身入画：具体部位或无」。填了部位就在入镜人物中给 viewer 单独一行，再和其他人一起分组；填无时观察者只提供视角。');
+    if (withSheet) append('user', '每镜按 image_think → image 成对输出，逐镜填写六项。按行号写人物层，英文统一用画面称呼，人物行、分组行号、character_N 一一对应，沿用箭头右侧的合计和英文动作原句。');
     append('user', `按以上正文返回 XML，本轮上限 ${config.count} 张。`);
     return { messages, profiles, active, viewpoint };
 }

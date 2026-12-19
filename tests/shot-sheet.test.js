@@ -65,7 +65,10 @@ test('the example itself carries each row and its grouped count into XML before 
         const [, sheet, xml] = example;
         const rows = sheet.match(/^\d+｜.+$/gm);
         assert.equal(rows.length, povType ? 3 : 2);
-        assert.equal(sheet.match(/人数标签：(.+)/)[1], count);
+        const [groups, total] = sheet.match(/人数标签：(.+)/)[1].split(' → ');
+        const expected = { boy: 'girl[1,3] boy[2]', girl: 'girl[1,2,3]', other: 'girl[1,3] other[2]' };
+        assert.equal(groups, expected[povType] ?? 'girl[1,2]');
+        assert.equal(total, count);
         assert.ok(xml.includes('<scene_composition>' + (povType ? 'pov, ' : '') + count + ', '));
         assert.equal(xml.match(/<character_\d+>/g).length, rows.length);
         for (const row of rows) {
@@ -121,4 +124,22 @@ test('two adjacent examples reuse the English action and end each frame at its i
         assert.doesNotMatch(images[1], /<viewer>|<character_2>/);
         assert.match(images[1], /<visible>none<\/visible>/);
     }
+});
+
+test('the viewer crop is decided before grouping and group annotations stay in the example sheets', () => {
+    const settings = { ...initSettings({}), povEnabled: true, povName: '旅人', povType: 'boy',
+        profiles: [{ name: '站长', keywords: ['站长'], dna: { identity: 'woman, early 40s' } }] };
+    const plan = () => compilePrompt(settings, story).messages.map(m => m.content).join('\n');
+    const prompt = plan();
+    assert.match(prompt, /woman、female 与 girl 归到同一组/);
+    const xml = prompt.match(/<images>\s*<image_think>[\s\S]*?<\/images>/)[0];
+    const sheets = [...xml.matchAll(/<image_think>([\s\S]*?)<\/image_think>/g)].map(m => m[1]);
+    assert.match(sheets[0], /自身入画：接信的手[\s\S]*2｜我 viewer｜boy[\s\S]*girl\[1,3\] boy\[2\] → 2girls, 1boy/);
+    assert.match(sheets[1], /自身入画：无[\s\S]*girl\[1\] → 1girl/);
+    assert.doesNotMatch(planXml(xml), /自身入画|girl\[|boy\[|→/);
+    settings.povEnabled = false;
+    assert.doesNotMatch(plan(), /自身入画/);
+    settings.povEnabled = true;
+    settings.presets[0].fixed.shotSheet = false;
+    assert.doesNotMatch(plan(), /自身入画|girl\[|箭头右侧/);
 });
