@@ -5,6 +5,7 @@ export const fixed = {
     context: ['前文与玩家输入', '按 LLM 页的额外历史条数取前文，并附上本轮玩家输入。'],
     cast: ['角色档案与补充设定', '发送命中档案和常驻设定，按人物编号合入 DNA。'],
     notes: ['本轮选镜偏好', '附加总览内的选镜偏好。张数上限始终有效。'],
+    shotSheet: ['逐镜检查表', '每张图前先填人物、动作和构图等六项。可在日志查看，关闭模型思考时也生效。'],
 };
 
 const words = text => Array.isArray(text) ? text.join(', ') : typeof text === 'string' ? text : '';

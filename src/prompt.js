@@ -31,24 +31,48 @@ export function builtinPreset() {
     return preset('内置分镜 · V5 Full 2.1', rules.map(([name, content]) => ({ name, content, role: 'system' })));
 }
 
-function outputRules(profiles, viewpoint) {
+const sheetRules = `逐镜检查表是 XML 中的画面资料。整轮共用一个 images 根节点。每张图都先填一个 image_think，闭合后紧跟同级的 image，再开始下一对。每镜独立填六行，每行只写一句简短的中文画面事实，不写推理过程、备选方案、评价或“已检查”。没有对应内容填“无”，不要凭空补人或动作。
+定格瞬间：P 行号和这一刻画面里的核心事件，连续镜头写出变化。
+入镜人物：按 character_N 顺序列出人物及可见范围，区分在场和入镜。
+动作归属：谁对谁做什么，接触点、肢体与道具分别属于谁，保留同时发生的动作。
+机位纵深：从哪里朝哪里看，景别、近景和远景。第一人称写明观察者和其入镜局部。
+可见状态：每人的朝向、姿势、视线、表情、可见衣着和遮挡，保持前后连续。
+环境光线：地点、关键物件及光线方向。
+将定格事件和动作方向落实在 main_action，将人数、机位和环境落实在 scene_composition，把每个人的动作贡献、接触关系和可见状态分别写进对应的 character_N。正式提示词必须能脱离检查表独立成图，不引用检查表或上一镜。无图时不输出检查表。`;
+
+function sheetExample(viewpoint) {
+    const details = viewpoint ? `定格瞬间：P2，站长把信递到我面前。
+入镜人物：1 站长上半身，2 我只露出接信的手。
+动作归属：站长捏住信的一端递来，我伸手接另一端。
+机位纵深：从我的双眼平视站长，近处是我的手和信，后方是站长。
+可见状态：站长穿制服，面向我微笑，手臂前伸。` : `定格瞬间：P2，旅客把信递给站长。
+入镜人物：1 左侧女旅客，2 右侧站长。
+动作归属：旅客拿着信递出，站长伸手接信。
+机位纵深：中景，从旅客背后看向站长，信在两人之间。
+可见状态：旅客背对镜头，穿藏青外套，站长穿制服朝左。`;
+    return `\n<image_think>\n${details}\n环境光线：站台，傍晚的光线。\n</image_think>\n`;
+}
+
+function outputRules(profiles, viewpoint, withSheet) {
     const identity = profiles.length
         ? `matched_profiles 中只列候选档案。确认入镜的已知人物在 character_N 内写 <profile>${profiles[0].ref}</profile>，编号替换为对应 ref。按该人物实际入镜情况写 <visible>，可选 all（正面清晰）、none（局部无可辨识特征）或逗号分隔的 identity,face,eyes,nose,hair 子集。纯背影用 identity,hair。插件按此拼接档案，prompt 只补人物类型及当下可见衣着、表情、动作。未匹配者省略 profile 并按正文写可见外貌。`
         : '本轮没有匹配档案，按正文写可见外貌，不输出 profile 编号。';
     const first = profiles.length ? '<profile>C1</profile><visible>identity,hair</visible>' : '';
     const second = profiles.length > 1 ? '<profile>C2</profile><visible>all</visible>' : '';
     const contract = `以下为输出协议。只输出完整 XML，不带解释或代码围栏。每个 image 的 paragraph 写正文行号数字，regex 逐字摘录该行连续 8–15 字（短行用全句），不含编号。title_styled 是简短中文标题。在 prompts 的 main_action 写一条独立可读的英文核心动作描述，在 scene_composition 写人数和公共构图。插件将两者合并。按实际人数增减 character_N。XML 文本中的 & 和 < 要转义。`;
+    const format = withSheet ? contract + '\n\n' + sheetRules : contract;
+    const sheet = withSheet ? sheetExample(viewpoint) : '';
     if (viewpoint) {
-        return [povRules, contract, povExample(profiles[0]), identity].join('\n\n');
+        return [povRules, format, povExample(profiles[0], sheet), identity].join('\n\n');
     }
     const example = `双人互动格式示例，仅示意节点和动作归属，不固定人物数量：
-<images><image><paragraph>2</paragraph><regex>她把信递给了站长</regex><title_styled>转交信件</title_styled><prompts>
+<images>${sheet}<image><paragraph>2</paragraph><regex>她把信递给了站长</regex><title_styled>转交信件</title_styled><prompts>
 <main_action>A traveler on the left hands a letter to the stationmaster on the right.</main_action>
 <scene_composition>1girl, 1boy, medium shot, train platform, evening light</scene_composition>
 <character_1>${first}<prompt>girl, back to viewer, navy coat, extending a letter</prompt></character_1>
 <character_2>${second}<prompt>boy, station uniform, facing left, reaching to accept the letter</prompt></character_2>
 </prompts></image></images>`;
-    return contract + '\n' + example + '\n\n' + identity;
+    return format + '\n' + example + '\n\n' + identity;
 }
 
 export function compilePrompt(config, { lines, history, user }) {
@@ -88,7 +112,8 @@ export function compilePrompt(config, { lines, history, user }) {
     const boundary = expanded.findIndex(m => m.role !== 'system');
     const end = boundary < 0 ? expanded.length : boundary;
     for (const m of expanded.slice(0, end)) append(m.role, m.content);
-    append('system', outputRules(profiles, viewpoint));
+    const withSheet = fixed.shotSheet !== false;
+    append('system', outputRules(profiles, viewpoint, withSheet));
     for (const m of expanded.slice(end)) append(m.role, m.content);
     if (!used.has('上下文')) append('user', context);
     if (!used.has('角色启用列表')) append('user', cast);
@@ -98,6 +123,7 @@ export function compilePrompt(config, { lines, history, user }) {
         const type = viewpoint.type ? `，该层类型为 ${viewpoint.type}` : '';
         append('user', `所有分镜固定从${viewpoint.name}的双眼看出去，逐镜保留 pov。观察者局部入镜参与互动时，单列 <viewer>true</viewer> 的 character_N${type}，只画可见局部。纯旁观时省略该层。逐人核对谁在做、谁在承受、接触部位属于谁，把关系写进双方的 prompt。取景有纵深时，在 scene_composition 写清从哪端看向哪端、什么在近处、什么在远处。`);
     }
+    if (withSheet) append('user', '每镜按 image_think → image 成对输出，逐镜填写六项，禁止多张共用一份检查表。');
     append('user', `按以上正文返回 XML，本轮上限 ${config.count} 张。`);
     return { messages, profiles, active, viewpoint };
 }
@@ -114,9 +140,26 @@ export function locateShot(lines, paragraph, quote) {
     return matches[0];
 }
 
+// Sheets are visible in the raw log only. Isolate them before XML parsing so
+// incidental markup or an unescaped comparison cannot become prompt fields.
+export function planXml(raw) {
+    const result = raw.replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '');
+    let text = '', cursor = 0, inSheet = false;
+    for (const token of result.matchAll(/<(\/?)image_think\b[^>]*>/gi)) {
+        const closing = Boolean(token[1]);
+        if (closing !== inSheet) throw new Error('逐镜检查表标签不匹配，请查看日志');
+        if (!inSheet) text += result.slice(cursor, token.index);
+        inSheet = !closing && !/\/\s*>$/.test(token[0]);
+        cursor = token.index + token[0].length;
+    }
+    if (inSheet) throw new Error('逐镜检查表标签未闭合，请查看日志');
+    text += result.slice(cursor);
+    return text.match(/<images>[\s\S]*?<\/images>/i)?.[0] ?? text.trim().match(/^<images\s*\/>$/i)?.[0];
+}
+
 export function parsePlan(raw, lines, limit, profiles = [], viewpoint = null) {
-    const xml = raw.replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '').match(/<images>[\s\S]*?<\/images>/i)?.[0];
-    if (!xml && viewpoint && /^\s*<images\s*\/>\s*$/i.test(raw)) return [];
+    const xml = planXml(raw);
+    if (viewpoint && /^<images\s*\/>$/i.test(xml)) return [];
     if (!xml || /<!DOCTYPE/i.test(xml)) throw new Error('LLM 未返回完整的 <images>，请查看日志或增加输出长度');
     const doc = new DOMParser().parseFromString(xml.replace(/&(?!(?:amp|quot|apos|lt|gt|#\d+|#x[\da-f]+);)/gi, '&amp;'), 'application/xml');
     if (doc.querySelector('parsererror')) throw new Error('分镜 XML 格式错误，请查看日志');

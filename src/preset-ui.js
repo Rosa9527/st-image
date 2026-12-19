@@ -233,7 +233,7 @@ export function mountPresets(panel, settings, actions, log) {
             const detail = document.createElement('small');
             detail.textContent = hint;
             description.append(detail);
-            row.append(description, toggle(options[key], name, value => { options[key] = value; }));
+            row.append(description, toggle(options[key] !== false, name, value => { options[key] = value; }));
             locks.append(row);
         }
     }

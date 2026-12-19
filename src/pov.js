@@ -41,10 +41,10 @@ scene_composition 每镜包含一次独立的 pov 标签，按实际入镜的角
 有合适的交互标签时，主动方写 source#动作，承受方写 target#同一动作，双向才用 mutual#。根据剧情决定方向，观察者也可能是承受方。易颠倒时用承受方自己的 uc 排除错误的主动动作，不要全局排除主事件。自检时交换双方再读，若仍能成立，补足所有格、肢体连接和接触方向。
 输出前核对 scene_composition、main_action、character_N 与 visible：若从相反方向看，提示词是否仍然成立？若仍成立且原文可辨方向，补上最能区分近远的可见线索。删除与当前机位相反的角度、被遮挡或裁掉的细节，档案只选可见字段。检查人物数量和动作归属，直接返回 XML。`;
 
-export function povExample(profile) {
+export function povExample(profile, sheet = '') {
     const identity = profile ? `<profile>${profile.ref}</profile><visible>all</visible>` : '';
     return `第一人称格式示例：女性视角人物站在站台上，伸手接站长递来的信。仅示范空间关系、动作归属和格式，勿套用人物或情节。
-<images><image><paragraph>2</paragraph><regex>站长把信递到我面前</regex><title_styled>接过来信</title_styled><prompts>
+<images>${sheet}<image><paragraph>2</paragraph><regex>站长把信递到我面前</regex><title_styled>接过来信</title_styled><prompts>
 <main_action>The stationmaster extends a letter toward the viewer's outstretched hand.</main_action>
 <scene_composition>pov, 1boy, 1girl, pov hands, facing the stationmaster, letter close to the viewer in the foreground, stationmaster behind the letter, upper body, train platform, evening light</scene_composition>
 <character_1>${identity}<prompt>boy, station uniform, facing viewer, extending a letter toward the viewer, gentle smile</prompt></character_1>
