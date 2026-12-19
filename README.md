@@ -53,6 +53,8 @@
 
 分镜请求末尾直接使用填写的名字，例如“所有分镜固定从齐云的双眼看出去”。自定义预设也可使用 `{{视角人物}}`，关闭第一人称模式时该占位符为空。
 
+英文绘图词用 `the viewer` 指代观察者，身体部位用 `the viewer's`。纯旁观时，相机高度和朝向表现观察者的姿势，眼前的人物承担画面动作。例如“我看见旅客扶起站长”中，扶人的是旅客。原文定位用的 `regex` 仍保留原字，日志里出现原文姓名属于正常情况。
+
 例如，正文写“齐云把车票递给林雾”。填写 **林雾** 时，镜头看见齐云把车票递向自己。改填 **齐云** 时，镜头看见林雾伸手接票。镜头始终从指定人物的眼睛看出去，只有动作需要时才让自己的手或前臂进入画面。
 
 - 插件在请求时替换内置预设里与第一人称冲突的默认机位、构图和示例，保留自定义条目。关闭后恢复普通分镜。可在 **提示词 → 预览** 查看视角人物和实际请求。
@@ -194,10 +196,12 @@ AI 建档、剧情分析和连接测试共用 **LLM → 最大输出 Token**，�
 
 | 设计稿中的区块 | 记录的画面资料 | 正式绘图词 |
 |---|---|---|
-| `shot_design` | 定格瞬间、机位纵深、光影范围、画框边界、场地物件和每人能看清的部分 | `camera`、`layout`、`environment`、`lighting`，以及各档案的 `visible` |
+| `shot_design` | 摘录含动作主体与对象的原句，记录机位、光线、画框、物件和每人能看清的部分 | `camera`、`layout`、`environment`、`lighting`，以及各档案的 `visible` |
 | `viewer_frame` | 仅第一人称使用。记录观察者姿势、视线、自身入画部位与入画方向 | 保留 `pov`。观察者身体入画时，才增加来源为 `viewer` 的人物层 |
-| `person_N` | 一人一份，记录位置、朝向、可见外貌、衣着、姿态、左右手动作、互动对象、表情和视线 | 同号 `character_N` 的位置与裁切、`appearance`、`outfit`、`action` |
-| `shot_summary` | 按本镜编号分组统计人数，汇总接触关系、动作归属和画面文字 | 人数合计、`main_action` 及可选的 `Text:` |
+| `person_N` | 一人一份，写明英文称呼、画内轮廓和可见的外貌、衣着、姿态、左右手动作、互动对象、表情和视线 | 同号 `character_N` 的位置与裁切、`appearance`、`outfit`、`action` |
+| `shot_summary` | 按本镜编号分组统计人数，汇总画面称呼、接触关系、动作归属、空间排布和画面文字 | 人数合计、`main_action`、`layout` 及可选的 `Text:` |
+
+多人同框时，模型先选一个共同的画框，再按位置写出每人的英文轮廓。例如两侧的人跪坐，中间的人躺在长椅上，画面可能同时拍到两侧从头到膝、中间从头到腰。全图的景别写在 `camera`，各人物层沿用自己的轮廓。同一人的称呼、位置和清晰度应在各处一致。
 
 多人交接物品时，每个人分别记录自己握住哪一端。手部特写只保留画内局部和动作，空镜省略所有人物资料。设计稿中的编号对应本镜人物层，与档案编号无关。
 
@@ -259,15 +263,16 @@ girl, on the left, back to viewer, <appearance>black hair, long braid</appearanc
 <images>
   <image_think>
 <shot_design>
-定格瞬间：P2｜旅客和站长各捏信的一端
+定格瞬间：P2｜她把信递给了站长｜旅客和站长各捏信的一端
 机位纵深：从旅客背后看向站长｜近处旅客背影，中间是信，远处站长面向镜头
 光影范围：warm evening light from the side across the platform
 画框边界：焦点在两人手中的信，容纳双方手臂｜上至头顶，下至腰部｜中景
 场地物件：train platform, tracks in the background
-清晰范围：旅客＝背面头肩与手臂｜站长＝正脸、上身与接信的手
+清晰范围：左侧＝背面头肩与手臂｜右侧＝正脸清晰、上身与接信的手
 </shot_design>
 <person_1>
 1｜旅客 C1 visible=identity,hair｜girl｜the traveler in navy｜左侧背影，上半身
+画内轮廓：on the left, back to viewer, head to waist visible
 衣着：navy coat
 姿态：面向站长，手臂前伸
 手部：捏住信的一端
@@ -275,6 +280,7 @@ girl, on the left, back to viewer, <appearance>black hair, long braid</appearanc
 </person_1>
 <person_2>
 2｜站长 C2 visible=all｜girl｜the stationmaster｜右侧正面上半身，五官清晰
+画内轮廓：on the right, facing forward, head to waist visible
 衣着：station uniform
 姿态：面向旅客
 手部：接住信的另一端
@@ -284,7 +290,9 @@ girl, on the left, back to viewer, <appearance>black hair, long braid</appearanc
 <shot_summary>
 人数标签：girl[1,2] → 2girls
 接触关系：1 与 2 各捏住信的一端
+画面称呼：1 the traveler in navy｜2 the stationmaster
 动作归属：The traveler in navy hands a letter to the stationmaster, each holding one end.
+空间排布：traveler in navy on the left, letter in the center, stationmaster on the right
 </shot_summary>
   </image_think>
   <image>
@@ -295,12 +303,12 @@ girl, on the left, back to viewer, <appearance>black hair, long braid</appearanc
       <main_action>The traveler in navy hands a letter to the stationmaster, each holding one end.</main_action>
       <scene_composition>2girls,
         <camera>medium shot, eye level, focus on the letter between their hands</camera>,
-        <layout>traveler on the left, letter in the center, stationmaster on the right</layout>,
+        <layout>traveler in navy on the left, letter in the center, stationmaster on the right</layout>,
         <environment>train platform, tracks in the background</environment>,
         <lighting>warm evening light from the side across the platform</lighting>
       </scene_composition>
-      <character_1><profile>C1</profile><visible>identity,hair</visible><prompt>girl, on the left, back to viewer, <outfit>navy coat</outfit>, <action>extending a letter toward the stationmaster</action></prompt></character_1>
-      <character_2><profile>C2</profile><visible>all</visible><prompt>girl, on the right, facing forward, <outfit>station uniform</outfit>, <action>holding the other end of the letter, gentle smile</action></prompt></character_2>
+      <character_1><profile>C1</profile><visible>identity,hair</visible><prompt>girl, on the left, back to viewer, head to waist visible, <outfit>navy coat</outfit>, <action>extending a letter toward the stationmaster</action></prompt></character_1>
+      <character_2><profile>C2</profile><visible>all</visible><prompt>girl, on the right, facing forward, head to waist visible, <outfit>station uniform</outfit>, <action>holding the other end of the letter, gentle smile</action></prompt></character_2>
     </prompts>
   </image>
 </images>

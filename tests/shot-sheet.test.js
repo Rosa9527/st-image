@@ -22,7 +22,7 @@ for (const povEnabled of [false, true]) {
         }
         assert.deepEqual(sections.map(m => m[1]), names);
         assert.deepEqual(sections[0][2].trim().split('\n').map(s => s.split('：')[0]), fields);
-        assert.match(sections.at(-1)[2], /人数标签：.+\n接触关系：.+\n动作归属：.+/);
+        assert.match(sections.at(-1)[2], /人数标签：.+\n接触关系：.+\n画面称呼：.+\n动作归属：.+\n空间排布：.+/);
         assert.match(sheet, /姿态：.+\n手部：.+\n互动：.+\n表情视线：/);
         assert.match(sheet, povEnabled ? /我只露出接信的手/ : /The traveler in navy hands a letter/);
         assert.match(messages.at(-1).content, /image_think → image.+shot_design.+person_N.+shot_summary/);
@@ -55,6 +55,8 @@ test('only formal image nodes reach XML parsing, even with noisy notes or multip
     const raw = '<think>ignore</think><images>' + notes + one + notes + two + '</images>';
     assert.equal(planXml(raw), old);
     assert.equal(planXml(old), old);
+    const malformedSummary = '<image_think></shot_summary>画面称呼：1 the traveler</shot_summary></image_think>';
+    assert.equal(planXml('<images>' + malformedSummary + one + two + '</images>'), old);
     assert.equal(planXml('<images><image_think/>' + one + two + '</images>'), old);
     assert.equal(planXml('<images>' + one + notes + two + '</images>'), old);
     assert.deepEqual(parsePlan('<images/>', [], 5, [], { name: '小林' }), []);
@@ -167,11 +169,20 @@ test('person cards carry over only visible details and share their formal scene 
                 const value = sheet.split(field + '：')[1].split('\n')[0];
                 assert.ok(shot.includes('<' + tag + '>' + value + '</' + tag + '>'));
             }
+            const summary = sheet.split('<shot_summary>')[1];
+            const layout = summary.split('空间排布：')[1].split('\n')[0];
+            assert.ok(shot.includes('<layout>' + layout + '</layout>'));
+            const cast = summary.split('画面称呼：')[1].split('\n')[0];
             const cards = [...sheet.matchAll(/<person_(\d+)>([\s\S]*?)<\/person_\1>/g)];
             assert.equal(cards.length, shot.match(/<character_\d+>/g).length);
             for (const [, n, card] of cards) {
                 const actor = shot.split('<character_' + n + '>')[1].split('</character_' + n + '>')[0];
                 assert.ok(card.trim().startsWith(n + '｜'));
+                const label = card.trim().split('｜')[3];
+                const outline = card.split('画内轮廓：')[1].split('\n')[0];
+                assert.ok(cast.includes(n + ' ' + label));
+                assert.ok(actor.includes(', ' + outline + ', '));
+                assert.doesNotMatch(actor, /medium shot|close-up|wide shot/);
                 assert.equal(card.includes('外貌：'), actor.includes('<appearance>'));
                 assert.equal(card.includes('衣着：'), actor.includes('<outfit>'));
                 assert.match(card, /手部：|姿态：/);
@@ -184,4 +195,32 @@ test('an empty scene may omit all person cards and the design never enters the f
     const shot = '<image><prompts><scene_composition><camera>wide shot</camera></scene_composition></prompts></image>';
     const sheet = '<image_think><shot_design>空站台</shot_design><shot_summary>人数标签：无</shot_summary></image_think>';
     assert.equal(planXml('<images>' + sheet + shot + '</images>'), '<images>' + shot + '</images>');
+});
+
+test('drawing references distinguish the observer, visible cast and original anchor with or without a sheet', () => {
+    const settings = { ...initSettings({}), povEnabled: true, povName: '齐云' };
+    for (const enabled of [true, false]) {
+        settings.presets[0].fixed.shotSheet = enabled;
+        const { messages } = compilePrompt(settings, {lines:[{text:'齐云俯身望向三位旅客。'}]});
+        const system = messages[0].content;
+        const end = messages.at(-1).content;
+        assert.match(end, /齐云 对应 the viewer.+looking at the viewer/);
+        assert.match(end, /原创人名和拼音.+regex 仍摘原文.+同人主标签/);
+        assert.match(end, /景别只写在 camera.+共用同一画框/);
+        assert.match(system, /reclining figure centered.+torso unobstructed/);
+        assert.match(system, /纯视角以画内人物为动作主语/);
+        assert.match(system, /我看见旅客扶起站长.+The traveler supports the stationmaster/);
+        assert.match(end, /我身后的人留在画外/);
+        assert.ok(end.includes('[P1] 齐云俯身望向三位旅客。'));
+        assert.equal(system.includes('画内轮廓：'), enabled);
+        assert.equal(system.includes('空间排布：'), enabled);
+        if (enabled) {
+            const example = system.match(/<images>\s*<image_think>[\s\S]*?<\/images>/)[0];
+            assert.match(example, /定格瞬间：P2｜站长把信递到我面前｜/);
+            assert.match(system, /标牌等物件只进入场景/);
+            assert.match(example, /画面称呼：1 the stationmaster｜2 the viewer｜3 the traveler in navy/);
+            assert.match(example, /画面称呼：1 the right hand｜视角 the viewer/);
+            assert.doesNotMatch(planXml(example), /画面称呼|画内轮廓|空间排布/);
+        }
+    }
 });

@@ -32,7 +32,8 @@ export function povEntries(active, defaults) {
 
 export const povRules = `第一人称分镜 · 指定人物的双眼就是机位。结合称呼、说话人和前文确定其位置，用这个人的视野呈现原有动作关系。先选观察者在场且能看见的瞬间。画外对白用对方可见的反应呈现，观察者自己的表情留在画外。整轮确实没有可见场景时返回 <images></images>。
 空间与透视方向：区分主体朝向、动作方向与观察方向。按观察者的姿势和高度，从靠近的一端望向远端。scene_composition 写 pov、人数、景别、观察方向、近远参照和环境。纵深示例：view from the stern toward the bow, stern bench in foreground, bow in the distance。反向为 view from the bow toward the stern, bow rail in foreground, stern in the distance。只取框内参照，局部特写可止于接触点。连续镜沿用站位，正文发生转向或移动时再更新。
-视角与入镜分开记录。纯旁观时只有眼前人物占层。例如看两位女旅客交谈，画面是 pov, 2girls。观察者身体局部进入画框时，按同样的顺序和类型计一人。来源填 viewer，正式层写 <viewer>true</viewer> 代替档案，prompt 写类型、pov, out of frame、可见局部和自己的动作。类型沿用本轮指定或剧情中该人的身份，仅身份未知用 other。手入镜可用 pov hands。
+视角与入镜分开记录。观察者看到别人行动时，动作和身体归属于原文里的行动者。例如“我看见旅客扶起站长”画 The traveler supports the stationmaster，观察者只提供视角。俯身、转身、低头只改变 camera 的高度和方向。视线落点是观察者时写 looking at the viewer。纯视角以画内人物为动作主语，例如 The woman in the center looks up at the viewer. 画框里有人接触观察者的身体时，按画面是否看见接触处定层。看见腰带和搭在上面的手，腰带所在的腰侧就属于 viewer 层。手伸向画外时只写 reaching toward the viewer。
+纯旁观时只有眼前人物占层。例如看两位女旅客交谈，画面是 pov, 2girls。观察者身体局部进入画框时，按同样的顺序和类型计一人。来源填 viewer，正式层写 <viewer>true</viewer> 代替档案，prompt 写类型、pov, out of frame、可见局部和自己的动作。类型沿用本轮指定或剧情中该人的身份，仅身份未知用 other。手入镜可用 pov hands。
 观察者的英文称呼始终是 the viewer，自己的物品或身体用 the viewer's，别人的部位用对方的称呼。例如观察者扶住穿蓝衣女士的胳膊，写 The viewer supports the woman in blue by her elbow. 反向则是 The woman in blue supports the viewer by the viewer's elbow. 主动者写自身动作，对方写自己的部位和反应，各自同时进行的动作留在各自层。合适时使用配对标签，例如主动方 source#foot massage、接受方 target#foot massage，双向用 mutual#。易颠倒时用接受方的 uc 排除错误的主动动作。每镜最多五层。`;
 
 // Keep the POV participant in a normal NovelAI character slot. Never attach

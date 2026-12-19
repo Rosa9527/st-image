@@ -35,17 +35,20 @@ export function builtinPreset() {
 
 const frameRules = `一镜一瞬间。围绕事件选择一张静止画面能证明的变化，把连续动作定格在最有信息的一刻。例如放回钥匙再关抽屉，画面是抽屉半开，钥匙已躺在托盘上，一只手压着抽屉边缘。相邻镜头以新出现的动作、位置或结果相区分，画面相同就合成一镜。
 先定一个景别和一个主要焦点，画框刚好容纳所有关键接触点。人物的位置和可见部位从画框内确定，远处背景只留能辨认的轮廓。按画面顺序给可见人物编号。用同一组可见称呼贯穿英文描述，如 the traveler in navy、the stationmaster，不使用原创角色姓名、拼音或 C 编号。同人主标签和画内文字照常保留。
+一人一个画面位置，所有英文段落共用同一个称呼。名字仅用于中文剧情定位和匹配档案。多人同框按实际站位从左到右排列人物层。多人分居两侧与中央时，给中间主体留出连续可见的身体范围，两侧人物靠各自边缘。画面清晰度跟着同一个人，虚焦的轮廓只写能辨认的特征。
 main_action 是一句独立的英文画面描述：行动者、当下动作、对象及接触关系。各自的 character_N 写本人这一刻的姿势、所持物、可见衣着和表情。例如仅拍交接的双手时，两人各写 hands only 和自己的动作，焦点是两手之间的信。每人选一个固定计数标签，取值为 girl、boy、other。档案中的 woman、female 与 girl 归到同一组 girl，man、male 与 boy 归到 boy。英文称呼另用自然短语，如 the older woman。人物 prompt 用计数标签开头，场景按组写合计。空景只描述景物。`;
 
 const sceneRules = `V5 场景与构图。main_action 写一句能独立成立的英文事件，保持在 scene_composition 前。两者合成一个主提示词，个人细节由各自人物层提供。
 scene_composition 开头保留本镜的分类、人数、pov 等公共标签。随后按顺序各写一段简洁英文，以下标签都在 scene_composition 内。
 <camera>一个景别、观察高度和方向、一个明确焦点。焦点可以是动作接触处，取景边界应容得下它。</camera>
-<layout>交代物体和人物在画框里的相对位置。沿视线从近到远，必要时加左右、遮挡或前后支撑关系。局部镜头只写实际可见的范围。</layout>
+<layout>交代物体和人物在画框里的相对位置。每个入镜者安排一次，交代主体躯干朝向、支撑面和画框截断处。沿视线从近到远，必要时加左右、遮挡或前后支撑关系。局部镜头只写实际可见的范围。</layout>
 <environment>地点、背景材质、关键物件的当前状态。特写只写画内可见的环境。</environment>
 <lighting>光从哪里来、照在何处、明暗或色温。以画面能支持的细节为限。</lighting>
 各段分工明确，事件写一次，构图用具体空间参照，人物层沿用相同位置和称呼。仅当正文需要画内文字，把 Text: 和逐字原文放在 lighting 之后、scene_composition 结束之前。`;
 
-const layerRules = `V5 人物写法，以最后的完整示例为准。一个 prompt 对应一个人，开头用英文标签写计数类型、画内位置、朝向和裁切范围。按下列顺序把本人的英文短语写入 prompt 内，标签也是最终绘图词的一部分。
+const layerRules = `V5 人物写法，以最后的完整示例为准。一个 prompt 对应一个人，开头用英文标签写计数类型、画内位置、朝向和裁切范围。全图只在 camera 选一次景别。所有人共用一个画框下缘。个人用具体裁切点表示可见范围，如 on the left, visible from head to chest。躺卧者用枕头、肩背和躯干的走向连起身体，注明何处被挡或出框。多人反应镜仍保留各自的姿态与支点，表情写在 action 里。局部特写只取被拍到的部分。
+三人同框的空间示意：两人站立，一人居中斜倚长椅。中景下缘截在长椅侧面，layout 用 standing figure at the left edge, reclining figure centered along the couch with torso unobstructed, standing figure at the right edge。对应三人的范围分别是 left edge, head to waist visible / center, head on cushion, shoulders and torso resting along the couch toward the viewer / right edge, head to waist visible。需要表现全身时让景别和下缘一同扩至脚下。按本镜实际站位和景别调整。
+按下列顺序把本人的英文短语写入 prompt 内，标签也是最终绘图词的一部分。
 <appearance>稳定的可见外貌。无档案人物按正文填写。已关联 profile 的人物由插件按 visible 自动生成这一段，模型从 outfit 或 action 开始写；viewer 只写入画的局部。</appearance>
 <outfit>本镜可见服饰、配件及当前穿戴状态，沿用上一镜仍在画内的衣物。</outfit>
 <action>此刻的姿态、动作、接触关系与物品归属，脸清晰时才写表情和视线。</action>
@@ -64,15 +67,15 @@ function shotExample(profiles, viewpoint, withSheet) {
         : '从旅客背后看向站长｜近处旅客背影，中间是信，远处站长面向镜头';
     const bounds = pov ? '焦点是信，容纳我的手和站长正脸｜下缘到我的指尖，右缘到旅客肩部｜半身景'
         : '焦点在两人手中的信，容纳双方手臂｜上至头顶，下至腰部｜中景';
-    const clarity = pov ? '站长＝正脸与上身、递信的手｜我＝接信的手｜旅客＝背面头肩'
-        : '旅客＝背面头肩与手臂｜站长＝正脸、上身与接信的手';
+    const clarity = pov ? '中央＝正脸清晰、上身与递信的手｜近处＝我接信的手｜右侧＝背面头肩'
+        : '左侧＝背面头肩与手臂｜右侧＝正脸清晰、上身与接信的手';
     const observer = pov && { pose: '我站在站长对面', sight: '双眼平视前方递来的信', crop: '接信的手从下缘伸向信角' };
     const contact = pov ? '1 捏住信封一端，2 指尖触及另一端' : '1 与 2 各捏住信的一端';
     const traveler = {
         name: '旅客', label: 'the traveler in navy', type: 'girl', profile: profiles[pov ? 1 : 0], visible: 'identity,hair',
         position: pov ? '右侧背影，只见头肩' : '左侧背影，上半身',
         notes: pov ? '姿态：背对镜头站在站长身旁' : '姿态：面向站长，手臂前伸\n手部：捏住信的一端\n互动：向 2 递信',
-        prompt: pov ? 'on the right, back to viewer, head and shoulders only' : 'on the left, back to viewer',
+        prompt: pov ? 'on the right, back to viewer, head and shoulders only' : 'on the left, back to viewer, head to waist visible',
         outfit: 'navy coat', action: pov ? 'standing beside the stationmaster' : 'extending a letter toward the stationmaster',
     };
     const stationmaster = {
@@ -80,22 +83,22 @@ function shotExample(profiles, viewpoint, withSheet) {
         position: (pov ? '正前方' : '右侧') + '正面上半身，五官清晰',
         notes: (pov ? '姿态：面向我伸手\n手部：持信递向前方\n互动：信角触到 2 的指尖'
             : '姿态：面向旅客\n手部：接住信的另一端\n互动：与 1 共同持信') + '\n表情视线：微笑',
-        prompt: pov ? 'center, facing viewer, upper body' : 'on the right, facing forward',
+        prompt: pov ? 'center, facing viewer, upper body' : 'on the right, facing forward, head to waist visible',
         appearance: 'short auburn hair', outfit: 'station uniform', action: pov ? 'extending a letter toward the viewer, gentle smile'
             : 'holding the other end of the letter, gentle smile',
     };
     const viewer = {
         name: '我', label: 'the viewer', type: viewerType, viewer: true, position: '近处，我只露出接信的手',
         notes: '手部：从下缘伸向画面中央\n互动：指尖触到 1 递来的信角',
-        prompt: 'pov, out of frame, hand only', action: 'fingertips touching the letter held by the stationmaster',
+        prompt: 'pov, out of frame, hand only at the lower edge', action: 'fingertips touching the letter held by the stationmaster',
     };
     const people = pov ? [stationmaster, viewer, traveler] : [traveler, stationmaster];
     const main = pov ? "The stationmaster extends a letter to the viewer's fingertips beside the traveler in navy."
         : 'The traveler in navy hands a letter to the stationmaster, each holding one end.';
     const scene = {
         camera: pov ? 'upper body, eye level, focus on the letter' : 'medium shot, eye level, focus on the letter between their hands',
-        layout: pov ? 'fingertips and letter in the foreground, stationmaster behind the letter, traveler on the right'
-            : 'traveler on the left, letter in the center, stationmaster on the right',
+        layout: pov ? 'viewer\'s fingertips and letter in the foreground, stationmaster behind the letter, traveler in navy at the right edge'
+            : 'traveler in navy on the left, letter in the center, stationmaster on the right',
         environment: 'train platform, tracks in the background',
         lighting: 'warm evening light from the side across the platform',
     };
@@ -104,7 +107,7 @@ function shotExample(profiles, viewpoint, withSheet) {
         paragraph: 3, quote: '站长的右手压下红色扳柄', title: '发车信号', moment: '红色扳柄压到底',
         camera: '站在信号台前｜俯看台面，手在扳柄上方',
         bounds: '右手与红色扳柄｜手腕处截断，远缘止于台面｜特写',
-        clarity: '站长＝右手',
+        clarity: '中央＝右手清晰',
         observer: pov && { pose: '我站在信号台前，已收回手', sight: '低头俯看红色扳柄' },
         contact: '1 右手按住扳柄顶部',
         people: [{ ...stationmaster, visible: 'none', position: '只见右手，手指清晰', notes: '手部：从上方按住红色扳柄，手腕出框', label: 'the right hand', prompt: 'right hand only', appearance: '', outfit: '', action: 'pressing the red lever down' }],
@@ -198,10 +201,12 @@ export function compilePrompt(config, { lines, history, user }) {
     if (viewpoint) {
         const type = viewpoint.type ? `该层类型为 ${viewpoint.type}，全轮一致` : '沿用正文中该人物的类型';
         append('user', `所有分镜固定从${viewpoint.name}的双眼看出去，逐镜保留 pov。机位记录本人的姿势。画内能看见自己的手等部位时，才将该局部计入一层 viewer，${type}。纯旁观时省略该层。取景有纵深时在 scene_composition 的 camera 写清从哪端看向哪端，layout 写清什么在近处、什么在远处。`);
+        append('user', `英文绘图词里，${viewpoint.name} 对应 the viewer，所属部位用 the viewer's。画内人物望向我就写 looking at the viewer。本人在画外时，由画内主体描述动作，俯身等视角变化交给 camera。以我的视线划定每镜可见人物，我身后的人留在画外。`);
     }
     if (withSheet && viewpoint) append('user', '每镜在 shot_design 后填 viewer_frame。自身入画时给该局部一份来源为 viewer 的人物资料，一起分组。自身入画为无时只保留视角。');
-    if (withSheet) append('user', '每镜按 image_think → image 成对输出。设计稿依次写 shot_design、逐人资料 person_N 和 shot_summary。先定光区和画框，再按清晰范围填 visible 与可见动作。只有写明正脸清晰的人物才记录神态。人物编号、分组编号、character_N 一一对应，沿用箭头右侧的合计和英文动作原句。');
-    append('user', 'scene_composition 内依次写公共标签、camera、layout、environment、lighting。每人的 prompt 先写位置与可见部位。已建档者由插件补 appearance，直接写可见的 outfit 与 action。');
+    if (withSheet) append('user', '每镜按 image_think → image 成对输出。设计稿依次写 shot_design、逐人资料 person_N 和 shot_summary。先定光区和画框，再按清晰范围填 visible 与可见动作。只有写明正脸清晰的人物才记录神态。人物编号、分组编号、character_N 一一对应，沿用箭头右侧的合计、英文动作原句、空间排布原句和每人的画内轮廓。');
+    append('user', 'scene_composition 内依次写公共标签、camera、layout、environment、lighting。景别只写在 camera。按画面左右顺序写人。每人的 prompt 先写位置与可见部位，用具体部位标明裁切，所有人共用同一画框。已建档者由插件补 appearance，直接写可见的 outfit 与 action。');
+    append('user', '英文动作、构图、人物词共用本镜的英文画面称呼。原创人名和拼音留在绘图词之外。regex 仍摘原文，同人主标签和画内原字照常保留。');
     append('user', `按以上正文返回 XML，本轮上限 ${config.count} 张。`);
     return { messages, profiles, active, viewpoint };
 }
