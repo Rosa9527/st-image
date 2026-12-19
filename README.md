@@ -190,7 +190,18 @@ AI 建档、剧情分析和连接测试共用 **LLM → 最大输出 Token**，�
 
 插件要求分镜模型在同一次回复中为每张图先填写一份简短的画面资料，再输出对应的正式分镜。两张图时，`<images>` 内依次为 `image_think → image → image_think → image`。第一人称模式下要特别标明观察者入镜的局部、动作方向和近远关系。检查表会占用输出 Token，不增加请求次数。
 
-每镜选一个瞬间、一个景别和一个主要焦点。相邻画面需有可见变化。英文绘图词用位置、姿态或服饰区分原创人物，保留同人角色的识别标签。第一人称下省略观察者自己看不到的表情和画外对白。这些要求在关闭检查表后仍然生效。
+逐镜检查表把每个可见人物写成一行。按下面的顺序填写，正式分镜直接沿用各项资料。
+
+| 画面资料 | 用在正式分镜的哪个位置 |
+|---|---|
+| 定格瞬间 | 选定正文位置和这一镜区别于前一镜的画面变化 |
+| 机位纵深 | 先定景别、视线、焦点与画框边界，写入 `scene_composition` |
+| 入镜人物 | 一人一行，行号对应 `character_N`，档案编号及可见范围单独记录 |
+| 人数标签 | 按上面的行汇总同类人物，合计值直接写入 `scene_composition` |
+| 动作归属 | 交接双方各自的动作写入人物层，合在一起构成 `main_action` |
+| 环境光线 | 场地、物件和光线写入 `scene_composition` |
+
+例如从男性观察者的视角看两位女旅客交谈，纯旁观时是 `pov, 2girls`。当他的手伸入画面接信时，增加一行来源为 `viewer` 的人物，合计变为 `pov, 2girls, 1boy`。英文绘图词用位置、姿态或服饰区分原创人物，保留同人角色的识别标签。
 
 在 **日志 → 上次 LLM 原始输出** 可查看实际填写的内容。检查表不写入聊天，也不发给 NovelAI。旧模型回复只含正式分镜时仍可解析。已有分镜直接重绘会沿用原提示词，重新分析剧情才会请求新的检查表。
 
@@ -200,27 +211,29 @@ AI 建档、剧情分析和连接测试共用 **LLM → 最大输出 Token**，�
 
 即使模型填了 `all`，插件也会根据该人物明确的裁切标签限制自动合入的 DNA。例如 `hands only` 不加外貌，`head out of frame` 只取身份，`back to viewer` 只取身份和发型。单凭公共场景中的 `close-up` 无法判断谁的脸在画外，因此不会统一删掉所有人物的五官。
 
-例如，旅客背对镜头递信，站长正面接信。旅客只需要身份和发型，站长可以保留完整外貌。
+以下示例中旅客与站长都是女性。旅客背对镜头，站长正面接信，两人所需的档案字段不同。
 
 ```xml
 <images>
   <image_think>
-定格瞬间：P2，旅客把信递给站长。
-入镜人物：1 左侧女旅客背影（identity,hair），2 右侧站长正面（all）。
-动作归属：旅客拿着信递出，站长伸手接信。
-机位纵深：中景，从旅客背后看向站长，焦点在两人手中的信。
-可见状态：旅客背对镜头，穿藏青外套，站长穿制服朝左。
-环境光线：站台，傍晚的光线。
+定格瞬间：P2｜旅客和站长各捏信的一端
+机位纵深：中景｜从旅客背后看向站长｜焦点在两人手中的信，画面到站长腰部
+入镜人物：
+1｜旅客 C1 visible=identity,hair｜girl｜左侧背影，上半身，藏青外套
+2｜站长 C2 visible=all｜girl｜右侧正面上半身，制服，微笑
+人数标签：2girls
+动作归属：1 旅客拿着信递出，2 站长伸手接住另一端
+环境光线：站台，傍晚侧光。
   </image_think>
   <image>
     <paragraph>2</paragraph>
     <regex>她把信递给了站长</regex>
-    <title_styled>转交信件</title_styled>
+    <title_styled>交接来信</title_styled>
     <prompts>
-      <main_action>A traveler hands a letter to the stationmaster.</main_action>
-      <scene_composition>1girl, 1boy, medium shot, focus on the letter between their hands, train platform, evening light</scene_composition>
+      <main_action>The traveler in navy hands a letter to the stationmaster, each holding one end.</main_action>
+      <scene_composition>2girls, medium shot, focus on the letter between their hands, traveler on the left, stationmaster on the right, train platform, evening side light</scene_composition>
       <character_1><profile>C1</profile><visible>identity,hair</visible><prompt>girl, back to viewer, navy coat, extending a letter</prompt></character_1>
-      <character_2><profile>C2</profile><visible>all</visible><prompt>boy, station uniform, reaching to accept the letter</prompt></character_2>
+      <character_2><profile>C2</profile><visible>all</visible><prompt>girl, station uniform, gentle smile, reaching for the letter from the left</prompt></character_2>
     </prompts>
   </image>
 </images>
