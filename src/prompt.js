@@ -1,5 +1,6 @@
 import { resolveViewpoint, povEntries, povRules, povExample, povComposition, povPerson, viewerCaption } from './pov.js';
 import { sceneCaption } from './captions.js';
+import { normalizeCharacters } from './character-xml.js';
 import { activeEntries, preset } from './presets.js';
 import { bindDNA, exampleDNA, matchProfiles } from './profiles.js';
 
@@ -59,7 +60,7 @@ function outputRules(profiles, viewpoint, withSheet) {
         : '本轮没有匹配档案，按正文写可见外貌，不输出 profile 编号。';
     const first = profiles.length ? '<profile>C1</profile><visible>identity,hair</visible>' : '';
     const second = profiles.length > 1 ? '<profile>C2</profile><visible>all</visible>' : '';
-    const contract = `以下为输出协议。只输出完整 XML，不带解释或代码围栏。每个 image 的 paragraph 写正文行号数字，regex 逐字摘录该行连续 8–15 字（短行用全句），不含编号。title_styled 是简短中文标题。在 prompts 的 main_action 写一条独立可读的英文核心动作描述，在 scene_composition 写人数和公共构图。插件将两者合并。按实际人数增减 character_N。XML 文本中的 & 和 < 要转义。`;
+    const contract = `以下为输出协议。只输出完整 XML，不带解释或代码围栏。每个 image 的 paragraph 写正文行号数字，regex 逐字摘录该行连续 8–15 字（短行用全句），不含编号。title_styled 是简短中文标题。在 prompts 的 main_action 写一条独立可读的英文核心动作描述，在 scene_composition 写人数和公共构图。插件将两者合并。每镜的 character_N 从 1 连续编号，每人独占一对同号起止标签，内含一个 prompt。先闭合上一人，再打开下一人。编号与 profile 的 C 编号互相独立。XML 文本中的 & 和 < 要转义。`;
     const format = withSheet ? contract + '\n\n' + sheetRules : contract;
     const sheet = withSheet ? sheetExample(viewpoint) : '';
     if (viewpoint) {
@@ -157,17 +158,18 @@ export function planXml(raw) {
     return text.match(/<images>[\s\S]*?<\/images>/i)?.[0] ?? text.trim().match(/^<images\s*\/>$/i)?.[0];
 }
 
-export function parsePlan(raw, lines, limit, profiles = [], viewpoint = null) {
+export function parsePlan(raw, lines, limit, profiles = [], viewpoint = null, onRepair) {
     const xml = planXml(raw);
     if (viewpoint && /^<images\s*\/>$/i.test(xml)) return [];
     if (!xml || /<!DOCTYPE/i.test(xml)) throw new Error('LLM 未返回完整的 <images>，请查看日志或增加输出长度');
-    const doc = new DOMParser().parseFromString(xml.replace(/&(?!(?:amp|quot|apos|lt|gt|#\d+|#x[\da-f]+);)/gi, '&amp;'), 'application/xml');
+    const normalized = normalizeCharacters(xml);
+    const doc = new DOMParser().parseFromString(normalized.xml.replace(/&(?!(?:amp|quot|apos|lt|gt|#\d+|#x[\da-f]+);)/gi, '&amp;'), 'application/xml');
     if (doc.querySelector('parsererror')) throw new Error('分镜 XML 格式错误，请查看日志');
     if (viewpoint && /^<images>\s*<\/images>$/i.test(xml)) return [];
     const read = (node, tag) => node.querySelector(tag)?.textContent.trim() || '';
     const shots = [];
     const seen = new Set();
-    for (const image of doc.querySelectorAll('images > image')) {
+    for (const [i, image] of doc.querySelectorAll('images > image').entries()) {
         const index = locateShot(lines, read(image, 'paragraph'), read(image, 'regex'));
         const composition = read(image, 'scene_composition');
         if (!composition) throw new Error('分镜缺少 scene_composition，未改动正文');
@@ -177,8 +179,11 @@ export function parsePlan(raw, lines, limit, profiles = [], viewpoint = null) {
             if (!/^character_\d+$/.test(node.tagName)) continue;
             const prompt = read(node, 'prompt');
             slot++;
-            if (!prompt || node.tagName !== 'character_' + slot || slot > 5) {
-                throw new Error('分镜角色缺少描述、编号不连续或超过五人');
+            if (!prompt || slot > 5 || node.tagName !== 'character_' + slot) {
+                throw new Error(`第 ${i + 1} 镜角色缺少描述、编号不连续或超过五人`);
+            }
+            if (['prompt', 'viewer', 'profile', 'visible', 'uc'].some(key => node.querySelectorAll(key).length > 1)) {
+                throw new Error(`第 ${i + 1} 镜角色 ${slot} 的字段重复，无法确认人物归属，请检查日志`);
             }
             const ref = read(node, 'profile');
             const uc = read(node, 'uc');
@@ -204,5 +209,6 @@ export function parsePlan(raw, lines, limit, profiles = [], viewpoint = null) {
         shots.push({ index, title: read(image, 'title_styled').slice(0, 80), scene, characters });
     }
     if (!shots.length) throw new Error('没有可用的分镜');
+    if (normalized.repaired.length) onRepair?.(normalized.repaired);
     return shots.sort((a, b) => a.index - b.index).slice(0, limit);
 }

@@ -207,7 +207,9 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                 const raw = await analyze(config, messages, timeout(), getRequestHeaders);
                 if (!current()) return;
                 ui.result(raw);
-                shots = parsePlan(raw, story.lines, config.count, profiles, viewpoint).map(s => ({ ...s, id: uuidv4() }));
+                shots = parsePlan(raw, story.lines, config.count, profiles, viewpoint, repaired => {
+                    ui.log(`${name} · 已自动修复第 ${repaired.join('、')} 镜的角色标签`);
+                }).map(s => ({ ...s, id: uuidv4() }));
                 if (!shots.length) {
                     const note = `第 ${id} 楼 · 「${viewpoint.name}」的视野内没有可画场景，已跳过`;
                     ui.log(note);
