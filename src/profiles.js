@@ -81,16 +81,22 @@ function traitField(tag) {
 function visibleDNA(profile, visible, prompt) {
     const fields = new Set(splitTags(visible).map(normalize));
     if (fields.has('none')) return [];
+    // Only literal per-person crop tags can override a blanket "all".
+    // A close-up or rear camera angle alone says nothing about other faces.
+    const pose = captionTags(prompt).map(tag => normalize(tag).replaceAll('_', ' '));
+    if (pose.some(t => /^(?:hands?|arms?|feet|foot|legs?) only$/.test(t))) return [];
+    if (pose.some(t => /^(?:head out of frame|lower body only|torso only|waist down)$/.test(t))) {
+        return splitTags(profileFields(profile).identity);
+    }
     const explicit = originalFields.some(field => fields.has(field));
     if (!explicit) {
-        if (fields.has('all')) return dnaTags(profile);
+        const back = pose.some(t => /^(?:back to (?:viewer|camera)|rear view|facing away)$/.test(t));
+        if (!back && fields.has('all')) return dnaTags(profile);
         // Older presets often supply only a per-person angle. Never infer one
         // person's visibility from another person's pose or a shared camera.
-        const pose = captionTags(prompt).map(normalize);
-        if (pose.some(t => /^(?:hands?|feet) only$/.test(t))) return [];
-        if (!pose.some(t => /^(?:from behind|back to (?:viewer|camera)|rear view|facing away|head out of frame)$/.test(t))) return dnaTags(profile);
+        if (!back && !pose.includes('from behind')) return dnaTags(profile);
         fields.add('identity');
-        if (!pose.includes('head out of frame')) fields.add('hair');
+        fields.add('hair');
     }
     const dna = profileFields(profile);
     const values = profile.kind === 'fan' ? [dna.tag] : originalFields.filter(f => fields.has(f)).map(f => dna[f]);

@@ -105,13 +105,14 @@ export function initSettings(store) {
         previous.version = 10;
         previous.povEnabled ??= false;
         previous.povName ??= '';
+        previous.povType ??= 'auto';
         return initPlans(previous);
     }
     store.stImage = {
         version: 10, hidePlanning: true, regexRules: [], profiles: [], refreshQuota: true, enabled: false, autoDraw: true, minimum: 0, count: 5, interval: 2,
         depth: 2,
         naiUrl: 'https://image.novelai.net', naiKey: '', effort: 'medium', size: '832x1216', scale: 7, seed: 0,
-        povEnabled: false, povName: '',
+        povEnabled: false, povName: '', povType: 'auto',
         presets: [builtinPreset()], presetIndex: 0, notes: '', cast: '', style: previous?.style || 'best quality, amazing quality, very aesthetic',
         negative: 'lowres, blurry, bad anatomy, watermark, jpeg artifacts',
         position: null, legacy: previous,
@@ -357,7 +358,7 @@ export function mountSettings(settings, actions) {
         status.textContent = state;
     }
     queue({ active: null, pending: [], paused: false });
-    return { queue, log, toast, edit, quota, result: history.result };
+    return { queue, log, toast, edit, quota, result: history.result, captions: history.captions };
 }
 
 function edit(shot, saved, submit) {

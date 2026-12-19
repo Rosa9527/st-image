@@ -216,6 +216,7 @@ export function createIllustrator({ getContext, settings, upload, ui, render, ge
                     notify(note);
                     return;
                 }
+                ui.captions?.(config, shots);
                 text = insertShots(text, story.lines, shots);
                 await publish(id, message, swipe, text);
                 if (!current()) return;

@@ -1,4 +1,4 @@
-import { sceneCaption } from './captions.js';
+import { novelCaptions } from './captions.js';
 
 function endpoint(address, path) {
     let url;
@@ -119,10 +119,9 @@ export function novelRequest(config, shot) {
     const medium = config.effort === 'medium';
     const [width, height] = config.size.split('x').map(Number);
     const seed = config.seed || crypto.getRandomValues(new Uint32Array(1))[0];
-    const input = sceneCaption(shot.scene, '', config.style);
-    const negative = config.negative.trim();
+    const { input, negative, characters: layers } = novelCaptions(config, shot);
     const center = { x: 0.5, y: 0.5 };
-    const characters = shot.characters.map(({ prompt, uc }) => ({ enabled: true, prompt, uc, center }));
+    const characters = layers.map(layer => ({ enabled: true, ...layer, center }));
     const caption = (base, field) => ({
         base_caption: base,
         char_captions: characters.map(c => ({ char_caption: c[field] || '', centers: [center] })),

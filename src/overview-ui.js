@@ -14,11 +14,17 @@ export const overviewPanel = `
             <i class="fa-solid fa-eye" aria-hidden="true"></i>
             <div>
                 <label for="sti-pov"><b>第一人称模式</b><small>从指定人物的视角生成新分镜</small></label>
-                <input type="text" id="sti-viewer-name" name="povName" maxlength="64" list="sti-viewers" autocomplete="off"
-                    aria-label="视角人物" placeholder="视角人名" hidden>
+                <div id="sti-viewer-fields" hidden>
+                    <input type="text" id="sti-viewer-name" name="povName" maxlength="64" list="sti-viewers" autocomplete="off"
+                        aria-label="视角人物" placeholder="视角人名">
+                    <select name="povType" aria-label="视角人物类型" title="视角人物类型 · 自动时依据角色档案与剧情">
+                        <option value="auto">自动</option><option value="boy">男性</option>
+                        <option value="girl">女性</option><option value="other">其他</option>
+                    </select>
+                </div>
                 <datalist id="sti-viewers"></datalist>
             </div>
-            <input type="checkbox" id="sti-pov" name="povEnabled" aria-label="第一人称模式" aria-controls="sti-viewer-name">
+            <input type="checkbox" id="sti-pov" name="povEnabled" aria-label="第一人称模式" aria-controls="sti-viewer-fields">
         </div>
         <div class="sti-quick-row">
             <i class="fa-solid fa-layer-group" aria-hidden="true"></i>
@@ -44,12 +50,20 @@ export function mountOverview(panel, settings, getContext) {
     mountStepper(panel);
     const toggle = panel.querySelector('#sti-pov');
     const name = panel.querySelector('#sti-viewer-name');
+    const fields = panel.querySelector('#sti-viewer-fields');
+    const type = fields.querySelector('select');
     const hints = panel.querySelector('#sti-viewers');
     function sync() {
-        name.hidden = !toggle.checked;
+        fields.hidden = !toggle.checked;
         name.required = toggle.checked;
         panel.querySelector('.sti-pov small').hidden = toggle.checked;
     }
+    // Do not carry an explicit override across a change of observer.
+    name.addEventListener('input', () => {
+        if (type.value === 'auto') return;
+        type.value = 'auto';
+        type.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     toggle.addEventListener('change', () => {
         sync();
         if (toggle.checked && !name.value.trim()) name.focus();

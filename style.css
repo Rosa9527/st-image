@@ -423,6 +423,12 @@ dialog.sti-dialog {
     border: 0;
 }
 .sti-output [data-output-toggle] i { font-size: 11px; }
+.sti-dialog .sti-output .sti-row { gap: 5px; }
+.sti-dialog .sti-output [data-output-view] { color: var(--sti-mint); }
+@media (max-width: 450px) {
+    .sti-dialog .sti-output .sti-row button { padding-inline: 5px; gap: 4px; font-size: 12px; }
+    .sti-output [data-copy-output] i { display: none; }
+}
 .sti-output [aria-expanded=false] i { transform: rotate(-90deg); }
 .sti-dialog [data-raw] {
     margin: 0;
@@ -620,6 +626,14 @@ dialog.sti-dialog {
     min-width: 0;
 }
 .sti-dialog .sti-pov label { flex-shrink: 0; }
+#sti-viewer-fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 76px;
+    flex: 1;
+    min-width: 0;
+    gap: 6px;
+}
+#sti-viewer-fields select { padding: 4px 7px; }
 .sti-dialog .sti-pov input[type=text] { padding: 8px 10px; }
 .sti-dialog .sti-pov input[type=text]:invalid { border-color: #b58f60; }
 @media (max-width: 520px), (max-height: 700px) {
@@ -633,6 +647,10 @@ dialog.sti-dialog {
     .sti-dialog .sti-notes textarea { min-height: 72px; padding: 10px 12px; }
     .sti-stepper { grid-template-columns: 32px 32px 32px; }
     .sti-dialog .sti-stepper button { height: 32px; }
+}
+@media (max-width: 520px) {
+    .sti-dialog .sti-pov > div { align-items: stretch; flex-direction: column; gap: 6px; }
+    #sti-viewer-fields { flex: auto; grid-template-columns: minmax(0, 1fr) 70px; }
 }
 @media (max-width: 365px) {
     .sti-dialog .sti-pov:has(:checked) { grid-template-columns: minmax(0, 1fr) auto; }

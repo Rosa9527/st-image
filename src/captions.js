@@ -59,5 +59,16 @@ export function sceneCaption(scene, action = '', style = '') {
     // A separate main_action is optional for imported and older XML templates.
     const styleTags = captionTags(style);
     const intro = prefix.length ? [...prefix, ...heads, ...styleTags] : [...styleTags, ...heads];
-    return uniqueTags([...intro, action.trim(), ...rest]).join(', ');
+    const event = rest.length ? action.trim().replace(/([a-z]{2,})\.$/i, '$1') : action.trim();
+    return uniqueTags([...intro, event, ...rest]).join(', ');
+}
+
+// Shared by the analysis preview and generation, without creating a seed or
+// retaining the connection settings in the log.
+export function novelCaptions(config, shot) {
+    return {
+        input: sceneCaption(shot.scene, '', config.style),
+        negative: config.negative.trim(),
+        characters: shot.characters.map(({ prompt, uc }) => ({ prompt, uc: uc || '' })),
+    };
 }
