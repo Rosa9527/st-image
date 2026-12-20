@@ -70,7 +70,7 @@ test('each example has one unified scene and optional modifiers, including with 
         cfg.presets[0].fixed.shotSheet = sheet;
         const system = compilePrompt({ ...cfg, povEnabled }, { lines: [{text: '站台'}] }).messages[0].content;
         const scenes = [...system.matchAll(/<scene_composition>(.*?)<\/scene_composition>/gs)];
-        assert.equal(scenes.length, sheet ? 2 : 1);
+        assert.equal(scenes.length, 2);
         assert.doesNotMatch(system, /main_action|\blayout\b/);
         for (const [i, [, scene]] of scenes.entries()) {
             const tags = i ? ['scene', 'camera', 'lighting'] : ['scene', 'camera', 'environment', 'lighting'];

@@ -12,7 +12,7 @@ for (const povEnabled of [false, true]) {
         const settings = { ...initSettings({}), thinking: 'disabled', povEnabled, povName: '小林' };
         const { messages } = compilePrompt(settings, story);
         const system = messages[0].content;
-        const sheet = system.match(/<images>\s*<image_think>([\s\S]*?)<\/image_think>\s*<image>/)?.[1];
+        const sheet = system.match(/<images>\s*<shot_plan>[\s\S]*?<\/shot_plan>\s*<image_think>([\s\S]*?)<\/image_think>\s*<image>/)?.[1];
         assert.ok(sheet);
         const sections = [...sheet.matchAll(/<(\w+)>([\s\S]*?)<\/\1>/g)];
         const names = ['shot_design', 'person_1', 'person_2', 'shot_summary'];
@@ -43,7 +43,7 @@ test('old presets opt in by default and the fixed switch survives export and imp
     for (const povEnabled of [false, true]) {
         Object.assign(settings, { povEnabled, povName: '小林' });
         assert.doesNotMatch(text(), /image_think|逐镜检查表|分镜设计稿|shot_design|viewer_frame|person_\d|shot_summary/);
-        assert.match(text(), /<images><image>/);
+        assert.match(text(), /<images>\s*<shot_plan>[\s\S]*?<\/shot_plan>\s*<image>/);
     }
 });
 
@@ -72,7 +72,7 @@ test('the example itself carries each row and its grouped count into XML before 
         const before = structuredClone(settings);
         const system = compilePrompt(settings, { lines }).messages[0].content;
         assert.deepEqual(settings, before);
-        const example = system.match(/<images>\s*<image_think>([\s\S]*?)<\/image_think>\s*(<image>[\s\S]*?<\/image>)/);
+        const example = system.match(/<images>\s*<shot_plan>[\s\S]*?<\/shot_plan>\s*<image_think>([\s\S]*?)<\/image_think>\s*(<image>[\s\S]*?<\/image>)/);
         const [, sheet, xml] = example;
         const rows = sheet.match(/^\d+｜.+$/gm);
         assert.equal(rows.length, povType ? 3 : 2);
@@ -116,7 +116,7 @@ test('two adjacent examples reuse the complete English scene and end each frame 
         const settings = { ...initSettings({}), povEnabled, povName: '旅人', povType: 'boy',
             profiles: [{ name: '站长', keywords: ['站长'], dna: 'girl' }, { name: '旅客', keywords: ['旅客'], dna: 'girl' }] };
         const system = compilePrompt(settings, { lines: [{ text: '站长与旅客' }] }).messages[0].content;
-        const xml = system.match(/<images>\s*<image_think>[\s\S]*?<\/images>/)[0];
+        const xml = system.match(/<images>\s*<shot_plan>[\s\S]*?<\/shot_plan>\s*<image_think>[\s\S]*?<\/images>/)[0];
         const sequence = xml.match(/<\/?(?:image_think|image|images)>/g);
         const frame = ['<image_think>', '</image_think>', '<image>', '</image>'];
         assert.deepEqual(sequence, ['<images>', ...frame, ...frame, '</images>']);
@@ -144,7 +144,7 @@ test('the viewer crop is decided before grouping and group annotations stay in t
     const plan = () => compilePrompt(settings, story).messages.map(m => m.content).join('\n');
     const prompt = plan();
     assert.match(prompt, /woman、female 与 girl 归到同一组/);
-    const xml = prompt.match(/<images>\s*<image_think>[\s\S]*?<\/images>/)[0];
+    const xml = prompt.match(/<images>\s*<shot_plan>[\s\S]*?<\/shot_plan>\s*<image_think>[\s\S]*?<\/images>/)[0];
     const sheets = [...xml.matchAll(/<image_think>([\s\S]*?)<\/image_think>/g)].map(m => m[1]);
     assert.match(sheets[0], /自身入画：接信的手[\s\S]*2｜我 viewer｜boy[\s\S]*girl\[1,3\] boy\[2\] → 2girls, 1boy/);
     assert.match(sheets[1], /自身入画：无[\s\S]*girl\[1\] → 1girl/);
@@ -223,7 +223,7 @@ test('drawing references distinguish the observer, visible cast and original anc
         assert.equal(system.includes('画内轮廓：'), enabled);
         assert.equal(system.includes('整体画面：'), enabled);
         if (enabled) {
-            const example = system.match(/<images>\s*<image_think>[\s\S]*?<\/images>/)[0];
+            const example = system.match(/<images>\s*<shot_plan>[\s\S]*?<\/shot_plan>\s*<image_think>[\s\S]*?<\/images>/)[0];
             assert.match(example, /定格瞬间：P2｜站长把信递到我面前｜/);
             assert.match(system, /标牌等物件只进入场景/);
             assert.match(example, /画面称呼：1 the stationmaster｜2 the viewer｜3 the traveler in navy/);

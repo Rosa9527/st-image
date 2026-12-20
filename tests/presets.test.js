@@ -26,7 +26,7 @@ test('fixed switches gate both inline and automatic injection, including profile
         const settings = config();
         settings.presets[0] = preset('测试', [{ content }]);
         const on = text(settings);
-        for (const str of ['旧楼层', '玩家消息', '常驻内容', 'bright amber eyes', '多拍远景', '[P1]']) {
+        for (const str of ['旧楼层', '玩家消息', '常驻内容', 'bright amber eyes', '多拍远景', '[P1] 小雾站在雨夜的车站']) {
             assert.equal(on.split(str).length, 2, str);
         }
         settings.presets[0].fixed = { context: false, cast: false, notes: false };

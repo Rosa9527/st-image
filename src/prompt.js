@@ -1,3 +1,4 @@
+import { planRules, samplePlan } from './shot-plan.js';
 import { sheetRules, sampleSheet } from './shot-sheet.js';
 import { resolveViewpoint, povEntries, povRules, povComposition, povPerson, viewerCaption } from './pov.js';
 import { layeredCaption, layeredScene } from './captions.js';
@@ -53,7 +54,7 @@ const layerRules = `V5 人物写法，以最后的完整示例为准。一个 pr
 <action>此刻的姿态、动作、接触关系与物品归属，脸清晰时才写表情和视线。</action>
 每段最多一次，没有依据或在画外就省略该段。每人都有 action，静止时写可见姿态。只见手时用手的状态与动作，衣袖或手套入画才写 outfit。身份编号和 visible 在 prompt 外。需要个人负面词时把 uc 与 prompt 并列。`;
 
-function shotExample(profiles, viewpoint, withSheet) {
+function shotExample(profiles, viewpoint, { withSheet, withPlan, limit }) {
     // Both views demonstrate a shared type and show how the crop selects DNA.
     const pov = Boolean(viewpoint);
     const viewerType = viewpoint?.type || 'boy';
@@ -100,8 +101,8 @@ function shotExample(profiles, viewpoint, withSheet) {
         environment: 'train platform, tracks in the background',
         lighting: 'warm evening light from the side across the platform',
     };
-    const first = sampleFrame({ paragraph: 2, quote, title: '交接来信', moment, camera, bounds, clarity, observer, contact, people, count, scene }, pov, withSheet);
-    const second = withSheet ? sampleFrame({
+    const frames = [{ paragraph: 2, quote, title: '交接来信', moment, camera, bounds, clarity, observer, contact, people, count, scene }];
+    if ((withPlan || withSheet) && limit > 1) frames.push({
         paragraph: 3, quote: '站长的右手压下红色扳柄', title: '发车信号', moment: '红色扳柄压到底',
         camera: '站在信号台前｜俯看台面，手在扳柄上方',
         bounds: '右手与红色扳柄｜手腕处截断，远缘止于台面｜特写',
@@ -116,10 +117,12 @@ function shotExample(profiles, viewpoint, withSheet) {
             description: 'The right hand presses a red lever flush against its metal panel, the wrist cropped at the upper edge.',
             lighting: 'warm side light along the handle',
         },
-    }, pov, withSheet) : '';
+    });
+    const plan = withPlan ? samplePlan(frames, pov) : '';
+    const samples = frames.map(frame => sampleFrame(frame, pov, withSheet)).join('');
     return `格式示例（独立虚构场景，站长和旅客都是女性${stationmaster.profile ? '，站长档案的 identity 以 woman 开头，档案编号仅供演示' : ''}）。${pov ? '本例中我的类型为 ' + viewerType + '。' : ''}
-[P2] 傍晚，铁轨旁站台上的斜阳照着留着赤褐色短发、穿制服微笑的女站长和藏青外套的旅客。${excerpt}${withSheet ? '\n[P3] ' + (pov ? '我收回手，低头看向信号台，' : '') + '站长的右手压下红色扳柄。' : ''}
-<images>${first}${second}
+${withPlan ? '[P1] 站长在站台上等着，目光仍落在那封信上。\n' : ''}[P2] 傍晚，铁轨旁站台上的斜阳照着留着赤褐色短发、穿制服微笑的女站长和藏青外套的旅客。${excerpt}${frames.length > 1 ? '\n[P3] ' + (pov ? '我收回手，低头看向信号台，' : '') + '站长的右手压下红色扳柄。' : ''}
+<images>${plan}${samples}
 </images>`;
 }
 
@@ -149,13 +152,15 @@ ${characters.join('\n')}
 </image>`;
 }
 
-function outputRules(profiles, viewpoint, withSheet) {
+function outputRules(profiles, viewpoint, options) {
+    const { withPlan, withSheet } = options;
     const identity = profiles.length
         ? `matched_profiles 是候选档案。入镜者匹配时将其 ref 写入 profile，visible 按本镜取景选：仅手脚用 none，躯干可见且头部出框用 identity，远处或背影用 identity,hair，正面五官完整清晰用 all，其余从 identity,face,eyes,nose,hair 中选可见项。固定外貌由插件按 visible 合入，prompt 补类型、可见状态与动作。未匹配者省略 profile 和 visible，按正文描述。`
         : '本轮无匹配档案，省略 profile 和 visible，按正文写可见外貌。';
     const contract = `只返回一个完整的 images 根节点，按正文顺序放置各镜。每个 image 的 paragraph 填正文行号数字，regex 逐字摘录该行连续 8–15 字（短行用全句），title_styled 填简短中文标题。prompts 内先写 scene_composition，再写人物层。每镜 character_N 从 1 连续编号，独立于档案编号。每人一对同号起止标签，内含一个 prompt，以 girl / boy / other 中的对应类型开头。XML 文本中的 & 和 < 要转义。`;
-    return [viewpoint && povRules, frameRules, identity, contract, sceneRules, layerRules, withSheet && sheetRules(viewpoint),
-        shotExample(profiles, viewpoint, withSheet)].filter(Boolean).join('\n\n');
+    return [viewpoint && povRules, frameRules, identity, contract, sceneRules, layerRules,
+        withPlan && planRules(viewpoint), withSheet && sheetRules(viewpoint),
+        shotExample(profiles, viewpoint, options)].filter(Boolean).join('\n\n');
 }
 
 export function compilePrompt(config, { lines, history, user }) {
@@ -196,7 +201,8 @@ export function compilePrompt(config, { lines, history, user }) {
     const end = boundary < 0 ? expanded.length : boundary;
     for (const m of expanded.slice(0, end)) append(m.role, m.content);
     const withSheet = fixed.shotSheet !== false;
-    append('system', outputRules(profiles, viewpoint, withSheet));
+    const withPlan = fixed.shotPlan !== false;
+    append('system', outputRules(profiles, viewpoint, { withPlan, withSheet, limit: config.count }));
     for (const m of expanded.slice(end)) append(m.role, m.content);
     if (!used.has('上下文')) append('user', context);
     if (!used.has('角色启用列表')) append('user', cast);
@@ -207,6 +213,7 @@ export function compilePrompt(config, { lines, history, user }) {
         append('user', `所有分镜固定从${viewpoint.name}的双眼看出去，逐镜保留 pov。机位记录本人的姿势。画内能看见自己的手等部位时，才将该局部计入一层 viewer，${type}。纯旁观时省略该层。取景有纵深时在 scene_composition 的 camera 写清从哪端看向哪端，scene 描述主体时顺带交代什么在近处、什么在远处。`);
         append('user', `英文绘图词里，${viewpoint.name} 对应 the viewer，所属部位用 the viewer's。画内人物望向我就写 looking at the viewer。viewer 标记只写在对应 character_N 内一次。本人在画外时，由画内主体描述动作，俯身等视角变化交给 camera。以我的视线划定每镜可见人物，我身后的人留在画外。`);
     }
+    if (withPlan) append('user', `在 images 内先写一份 shot_plan，再按清单顺序逐镜输出。先通读全轮，保留主画面，合并重复瞬间。最多 ${config.count} 张，按实际需要选取。每个入选段落与原文短摘分别沿用到 paragraph 和 regex。`);
     if (withSheet && viewpoint) append('user', '每镜在 shot_design 后填 viewer_frame。自身入画时给该局部一份来源为 viewer 的人物资料，一起分组。自身入画为无时只保留视角。');
     if (withSheet) append('user', '每镜按 image_think → image 成对输出。设计稿依次写 shot_design、逐人资料 person_N 和 shot_summary。先定光区和画框，再按清晰范围填 visible 与可见动作。只有写明正脸清晰的人物才记录神态。人物编号、分组编号、character_N 一一对应，沿用箭头右侧的合计、整体画面原段和每人的画内轮廓。');
     append('user', 'scene_composition 内先写公共标签，用一个 <scene>...</scene> 连贯描绘完整画面。camera、environment、lighting 是可选修饰，已在 scene 交代的主体、道具和位置无需重述。景别只写在 camera。按画面左右顺序写人。每人的 prompt 先写位置与可见部位，用具体部位标明裁切，所有人共用同一画框。已建档者由插件补 appearance，直接写可见的 outfit 与 action。');
@@ -227,19 +234,23 @@ export function locateShot(lines, paragraph, quote) {
     return matches[0];
 }
 
-// Sheets are visible in the raw log only. Isolate them before XML parsing so
+// The plan and sheets belong only in the raw log. Strip them before XML parsing so
 // incidental markup or an unescaped comparison cannot become prompt fields.
 export function planXml(raw) {
     const result = raw.replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '');
-    let text = '', cursor = 0, inSheet = false;
-    for (const token of result.matchAll(/<(\/?)image_think\b[^>]*>/gi)) {
+    let text = '', cursor = 0, block = '';
+    const labels = { shot_plan: '整轮选镜表', image_think: '分镜设计稿' };
+    for (const token of result.matchAll(/<(\/?)(shot_plan|image_think)\b[^>]*>/gi)) {
+        const name = token[2].toLowerCase();
         const closing = Boolean(token[1]);
-        if (closing !== inSheet) throw new Error('分镜设计稿标签不匹配，请查看日志');
-        if (!inSheet) text += result.slice(cursor, token.index);
-        inSheet = !closing && !/\/\s*>$/.test(token[0]);
+        if (closing ? block !== name : block !== '') {
+            throw new Error(labels[block || name] + '标签不匹配，请查看日志');
+        }
+        if (!block) text += result.slice(cursor, token.index);
+        block = closing || /\/\s*>$/.test(token[0]) ? '' : name;
         cursor = token.index + token[0].length;
     }
-    if (inSheet) throw new Error('分镜设计稿标签未闭合，请查看日志');
+    if (block) throw new Error(labels[block] + '标签未闭合，请查看日志');
     text += result.slice(cursor);
     return text.match(/<images>[\s\S]*?<\/images>/i)?.[0] ?? text.trim().match(/^<images\s*\/>$/i)?.[0];
 }
