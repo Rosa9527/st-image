@@ -13,7 +13,7 @@ export const overviewPanel = `
         <div class="sti-quick-row sti-pov">
             <i class="fa-solid fa-eye" aria-hidden="true"></i>
             <div>
-                <label for="sti-pov"><b>第一人称模式</b><small>从指定人物的视角生成新分镜</small></label>
+                <label for="sti-pov"><b>第一人称模式</b><small>只选指定人物亲眼看到的画面</small></label>
                 <div id="sti-viewer-fields" hidden>
                     <input type="text" id="sti-viewer-name" name="povName" maxlength="64" list="sti-viewers" autocomplete="off"
                         aria-label="视角人物" placeholder="视角人名">

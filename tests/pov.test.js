@@ -78,6 +78,41 @@ test('ambiguous aliases and substrings do not silently detach another profile', 
     }
 });
 
+test('the observer keeps unique names for selecting scenes without bringing in portrait DNA', () => {
+    const config = settings();
+    for (const p of config.profiles) p.keywords.push('队长');
+    const user = () => compilePrompt(config, story).messages.at(-1).content;
+    assert.match(user(), /视角人物林雾的其他称呼：阿雾。/);
+    config.povName = '阿雾';
+    assert.match(user(), /视角人物阿雾的其他称呼：林雾。/);
+    assert.doesNotMatch(user(), /silver hair/);
+    config.presets[0].fixed.cast = false;
+    assert.doesNotMatch(user(), /其他称呼/);
+});
+
+test('POV limits selection before ranking even with planning disabled or a different narrator', () => {
+    const config = settings();
+    config.notes = '优先画撕信';
+    const sample = {lines: [
+        {text:'我是齐云，我在关着门的室内撕碎了信。'},
+        {text:'林雾在门外，只听见撕纸的声音。'},
+        {text:'门打开后，林雾才看见一地碎纸。'},
+    ]};
+    for (const shotPlan of [false, true]) for (const shotSheet of [false, true]) {
+        Object.assign(config.presets[0].fixed, {shotPlan, shotSheet});
+        const [system, user] = compilePrompt(config, sample).messages.map(m => m.content);
+        assert.doesNotMatch(system, /只有一张时直接画这个事件|不得用一件道具/);
+        assert.match(system, /只听见.*被挡住.*转身后才看见结果.*行号与短摘取自该处/);
+        assert.match(user, /优先画撕信[\s\S]*只选林雾当时亲眼看到的画面.*全轮无可见画面时只返回 <images><\/images>/);
+        assert.equal(user.includes('视野：林雾'), shotPlan);
+        assert.equal(system.includes('视野：小周'), shotPlan);
+        assert.equal(system.includes('viewer_frame'), shotSheet);
+    }
+    const core = config.presets[0].entries.find(e => e.name === '核心事件与主镜头');
+    core.content = '优先画看见碎纸的瞬间';
+    assert.match(compilePrompt(config, sample).messages[0].content, /优先画看见碎纸的瞬间/);
+});
+
 test('POV framing survives saving and resuming with the switch off, preserving lettering and action', () => {
     const composition = povComposition('1girl, 1boy, solo, POV, first_person_view, over-the-shoulder, third person view, pier, Text: A, B', [{ prompt: 'boy, coat' }], true);
     const scene = sceneCaption(composition, 'A man offers a ticket to the viewer.');

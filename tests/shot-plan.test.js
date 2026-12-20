@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { initSettings } from '../src/settings.js';
-import { compilePrompt, planXml } from '../src/prompt.js';
+import { compilePrompt, parsePlan, planXml } from '../src/prompt.js';
 import { exportPreset, importPresets } from '../src/presets.js';
 
 const story = {lines: [{text:'她把信递给了站长。'}, {text:'站长的右手压下红色扳柄。'}]};
@@ -21,6 +21,12 @@ test('one plan precedes the shots, with matching principal shot, anchors and cou
         assert.ok(plan.includes('入选：' + rows.length));
         assert.ok(plan.includes('主画面：P' + rows[0][2] + '｜' + rows[0][4]));
         assert.equal(plan.includes('连续性：'), count > 1);
+        if (povEnabled) {
+            assert.match(plan, /^\s*视野：小周｜P2 双眼平视前方递来的信/);
+            assert.equal(plan.includes('｜P3 低头俯看红色扳柄'), count > 1);
+            assert.doesNotMatch(xml, /密令|值班室|P1｜|<paragraph>1<\/paragraph>/);
+            assert.doesNotMatch(planXml(xml), /视野：/);
+        } else assert.doesNotMatch(plan, /视野：/);
         for (const [i, [, number, paragraph, quote, , size]] of rows.entries()) {
             assert.equal(Number(number), i + 1);
             assert.ok(shots[i][1].includes('<paragraph>' + paragraph + '</paragraph><regex>' + quote + '</regex>'));
@@ -46,6 +52,20 @@ test('planner defaults on for older presets, and both switches round-trip indepe
         assert.equal(example(cfg).match(/<image>/g).length, shotPlan || shotSheet ? 2 : 1);
         assert.doesNotMatch(planXml(example(cfg)), /shot_plan|image_think|入选：|定格瞬间/);
     }
+});
+
+test('an observer with closed eyes can return a zero-shot list without creating an image', () => {
+    const raw = `<images>
+<shot_plan>
+视野：林雾｜P1 始终闭着双眼，眼前只有黑暗，无可见画面
+主画面：无
+入选：0
+</shot_plan>
+</images>`;
+    const lines = [{text:'林雾始终闭着双眼，只听到隔壁纸张的摩擦声。'}];
+    assert.deepEqual(parsePlan(raw, lines, 2, [], {name:'林雾'}), []);
+    assert.deepEqual(parsePlan('<images></images>', lines, 2, [], {name:'林雾'}), []);
+    assert.throws(() => parsePlan('<images><shot_plan>未闭合</images>', lines, 2, [], {name:'林雾'}), /未闭合/);
 });
 
 test('the plan is log-only even with markup, repeated tags or no sheets', () => {

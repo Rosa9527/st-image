@@ -224,7 +224,7 @@ test('drawing references distinguish the observer, visible cast and original anc
         assert.equal(system.includes('整体画面：'), enabled);
         if (enabled) {
             const example = system.match(/<images>\s*<shot_plan>[\s\S]*?<\/shot_plan>\s*<image_think>[\s\S]*?<\/images>/)[0];
-            assert.match(example, /定格瞬间：P2｜站长把信递到我面前｜/);
+            assert.match(example, /定格瞬间：P2｜站长把信递到小周面前｜/);
             assert.match(system, /标牌等物件只进入场景/);
             assert.match(example, /画面称呼：1 the stationmaster｜2 the viewer｜3 the traveler in navy/);
             assert.match(example, /画面称呼：1 the right hand｜视角 the viewer/);

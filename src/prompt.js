@@ -59,8 +59,8 @@ function shotExample(profiles, viewpoint, { withSheet, withPlan, limit }) {
     const pov = Boolean(viewpoint);
     const viewerType = viewpoint?.type || 'boy';
     const count = !pov ? '2girls' : viewerType === 'girl' ? '3girls' : '2girls, 1' + viewerType;
-    const quote = pov ? '站长把信递到我面前' : '她把信递给了站长';
-    const excerpt = pov ? '我伸手去接，站长把信递到我面前，信角碰到我的指尖。右侧的女旅客背对着我。'
+    const quote = pov ? '站长把信递到小周面前' : '她把信递给了站长';
+    const excerpt = pov ? '小周伸手去接，站长把信递到小周面前，信角碰到小周的指尖。右侧的女旅客背对着小周。'
         : '左侧的女旅客背对着我，她把信递给了站长，两人各捏住信的一端。';
     const moment = pov ? '站长递出的信刚碰到我的指尖' : '旅客和站长各捏信的一端';
     const camera = pov ? '我的双眼平视站长｜近处交接的信，站长在信后，旅客在右侧'
@@ -120,8 +120,10 @@ function shotExample(profiles, viewpoint, { withSheet, withPlan, limit }) {
     });
     const plan = withPlan ? samplePlan(frames, pov) : '';
     const samples = frames.map(frame => sampleFrame(frame, pov, withSheet)).join('');
-    return `格式示例（独立虚构场景，站长和旅客都是女性${stationmaster.profile ? '，站长档案的 identity 以 woman 开头，档案编号仅供演示' : ''}）。${pov ? '本例中我的类型为 ' + viewerType + '。' : ''}
-${withPlan ? '[P1] 站长在站台上等着，目光仍落在那封信上。\n' : ''}[P2] 傍晚，铁轨旁站台上的斜阳照着留着赤褐色短发、穿制服微笑的女站长和藏青外套的旅客。${excerpt}${frames.length > 1 ? '\n[P3] ' + (pov ? '我收回手，低头看向信号台，' : '') + '站长的右手压下红色扳柄。' : ''}
+    const opening = pov ? '[P1] 我在紧闭的值班室内烧掉了密令。小周在门外的站台上，面向站长。\n'
+        : withPlan ? '[P1] 站长在站台上等着，目光仍落在那封信上。\n' : '';
+    return `格式示例（独立虚构场景，站长和旅客都是女性${stationmaster.profile ? '，站长档案的 identity 以 woman 开头，档案编号仅供演示' : ''}）。${pov ? '本例指定小周为观察者，类型为 ' + viewerType + '，正文中的“我”是值班员。' : ''}
+${opening}[P2] 傍晚，铁轨旁站台上的斜阳照着留着赤褐色短发、穿制服微笑的女站长和藏青外套的旅客。${excerpt}${frames.length > 1 ? '\n[P3] ' + (pov ? '小周收回手，低头看向信号台，' : '') + '站长的右手压下红色扳柄。' : ''}
 <images>${plan}${samples}
 </images>`;
 }
@@ -210,10 +212,12 @@ export function compilePrompt(config, { lines, history, user }) {
     if (!used.has('用户需求')) append('user', requirements);
     if (viewpoint) {
         const type = viewpoint.type ? `该层类型为 ${viewpoint.type}，全轮一致` : '沿用正文中该人物的类型';
+        if (viewpoint.aliases.length) append('user', `视角人物${viewpoint.name}的其他称呼：${viewpoint.aliases.join('、')}。`);
+        append('user', `本轮只选${viewpoint.name}当时亲眼看到的画面。先依据位置、朝向和遮挡排除画外事件，再从所见中选主画面。正文里的“我”若是别人，仍以${viewpoint.name}的视野为准。全轮无可见画面时只返回 <images></images>。`);
         append('user', `所有分镜固定从${viewpoint.name}的双眼看出去，逐镜保留 pov。机位记录本人的姿势。画内能看见自己的手等部位时，才将该局部计入一层 viewer，${type}。纯旁观时省略该层。取景有纵深时在 scene_composition 的 camera 写清从哪端看向哪端，scene 描述主体时顺带交代什么在近处、什么在远处。`);
         append('user', `英文绘图词里，${viewpoint.name} 对应 the viewer，所属部位用 the viewer's。画内人物望向我就写 looking at the viewer。viewer 标记只写在对应 character_N 内一次。本人在画外时，由画内主体描述动作，俯身等视角变化交给 camera。以我的视线划定每镜可见人物，我身后的人留在画外。`);
     }
-    if (withPlan) append('user', `在 images 内先写一份 shot_plan，再按清单顺序逐镜输出。先通读全轮，保留主画面，合并重复瞬间。最多 ${config.count} 张，按实际需要选取。每个入选段落与原文短摘分别沿用到 paragraph 和 regex。`);
+    if (withPlan) append('user', `在 images 内先写一份 shot_plan，再按清单顺序逐镜输出。${viewpoint ? '表首写“视野：' + viewpoint.name + '”，按行号列出每镜视线落点。' : ''}先通读全轮，保留主画面，合并重复瞬间。最多 ${config.count} 张，按实际需要选取。每个入选段落与原文短摘分别沿用到 paragraph 和 regex。`);
     if (withSheet && viewpoint) append('user', '每镜在 shot_design 后填 viewer_frame。自身入画时给该局部一份来源为 viewer 的人物资料，一起分组。自身入画为无时只保留视角。');
     if (withSheet) append('user', '每镜按 image_think → image 成对输出。设计稿依次写 shot_design、逐人资料 person_N 和 shot_summary。先定光区和画框，再按清晰范围填 visible 与可见动作。只有写明正脸清晰的人物才记录神态。人物编号、分组编号、character_N 一一对应，沿用箭头右侧的合计、整体画面原段和每人的画内轮廓。');
     append('user', 'scene_composition 内先写公共标签，用一个 <scene>...</scene> 连贯描绘完整画面。camera、environment、lighting 是可选修饰，已在 scene 交代的主体、道具和位置无需重述。景别只写在 camera。按画面左右顺序写人。每人的 prompt 先写位置与可见部位，用具体部位标明裁切，所有人共用同一画框。已建档者由插件补 appearance，直接写可见的 outfit 与 action。');
@@ -257,12 +261,12 @@ export function planXml(raw) {
 
 export function parsePlan(raw, lines, limit, profiles = [], viewpoint = null, onRepair) {
     const xml = planXml(raw);
-    if (viewpoint && /^<images\s*\/>$/i.test(xml)) return [];
+    // A zero-shot plan may leave only whitespace between the root tags.
+    if (viewpoint && (/^<images\s*\/>$/i.test(xml) || /^<images>\s*<\/images>$/i.test(xml))) return [];
     if (!xml || /<!DOCTYPE/i.test(xml)) throw new Error('LLM 未返回完整的 <images>，请查看日志或增加输出长度');
     const normalized = normalizeCharacters(xml);
     const doc = new DOMParser().parseFromString(normalized.xml.replace(/&(?!(?:amp|quot|apos|lt|gt|#\d+|#x[\da-f]+);)/gi, '&amp;'), 'application/xml');
     if (doc.querySelector('parsererror')) throw new Error('分镜 XML 格式错误，请查看日志');
-    if (viewpoint && /^<images>\s*<\/images>$/i.test(xml)) return [];
     const read = (node, tag) => node.querySelector(tag)?.textContent.trim() || '';
     const shots = [];
     const seen = new Set();
