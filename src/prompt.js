@@ -205,7 +205,7 @@ export function compilePrompt(config, { lines, history, user }) {
     if (viewpoint) {
         const type = viewpoint.type ? `该层类型为 ${viewpoint.type}，全轮一致` : '沿用正文中该人物的类型';
         append('user', `所有分镜固定从${viewpoint.name}的双眼看出去，逐镜保留 pov。机位记录本人的姿势。画内能看见自己的手等部位时，才将该局部计入一层 viewer，${type}。纯旁观时省略该层。取景有纵深时在 scene_composition 的 camera 写清从哪端看向哪端，scene 描述主体时顺带交代什么在近处、什么在远处。`);
-        append('user', `英文绘图词里，${viewpoint.name} 对应 the viewer，所属部位用 the viewer's。画内人物望向我就写 looking at the viewer。本人在画外时，由画内主体描述动作，俯身等视角变化交给 camera。以我的视线划定每镜可见人物，我身后的人留在画外。`);
+        append('user', `英文绘图词里，${viewpoint.name} 对应 the viewer，所属部位用 the viewer's。画内人物望向我就写 looking at the viewer。viewer 标记只写在对应 character_N 内一次。本人在画外时，由画内主体描述动作，俯身等视角变化交给 camera。以我的视线划定每镜可见人物，我身后的人留在画外。`);
     }
     if (withSheet && viewpoint) append('user', '每镜在 shot_design 后填 viewer_frame。自身入画时给该局部一份来源为 viewer 的人物资料，一起分组。自身入画为无时只保留视角。');
     if (withSheet) append('user', '每镜按 image_think → image 成对输出。设计稿依次写 shot_design、逐人资料 person_N 和 shot_summary。先定光区和画框，再按清晰范围填 visible 与可见动作。只有写明正脸清晰的人物才记录神态。人物编号、分组编号、character_N 一一对应，沿用箭头右侧的合计、整体画面原段和每人的画内轮廓。');

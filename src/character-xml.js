@@ -1,11 +1,24 @@
+// Tokenize comments and CDATA as whole strings, including any example tags.
+// Match a stray affirmative viewer flag only when the next layer begins
+// with its own affirmative flag. Otherwise keep the missing-opener path.
+const protectedText = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/;
+const viewerFlag = /<viewer>\s*(?:true|1|yes)\s*<\/viewer>/;
+const nextLayer = /\s*<character(?:_\d+)?(?:\s[^<>]*)?>\s*/;
+const duplicateViewer = `(${viewerFlag.source})(?=${nextLayer.source}${viewerFlag.source})`;
+const tagToken = /<(\/?)(image|prompts|character(?:_\d+)?|viewer|profile|visible|prompt|uc)(?:\s[^<>]*)?>/;
+const tokens = new RegExp([protectedText.source, duplicateViewer, tagToken.source].join('|'), 'g');
+
 // The numeric suffix is a position within this shot, not a profile ID.
 // Repair only the character wrappers. Leave the original response in the log.
 export function normalizeCharacters(xml) {
     let image = 0, slot = 0;
     let inPrompts = false, inCharacter = false;
     const repaired = new Set();
-    const tags = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<(\/?)(image|prompts|character(?:_\d+)?|viewer|profile|visible|prompt|uc)(?:\s[^<>]*)?>/g;
-    const text = xml.replace(tags, (raw, closing, tag) => {
+    const text = xml.replace(tokens, (raw, duplicate, closing, tag) => {
+        if (duplicate && inPrompts && !inCharacter) {
+            repaired.add(image);
+            return '';
+        }
         if (!tag || raw.endsWith('/>')) return raw;
         if (tag === 'image') {
             if (!closing) image++;
