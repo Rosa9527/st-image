@@ -1,3 +1,4 @@
+import { matchesPriorPerspective, upgradeSceneEntries } from './scene-upgrade.js';
 import { overviewPanel, mountOverview } from './overview-ui.js';
 import { initPlans, llmDefaults } from './llm-plans.js';
 import { mountPlans, plansPanel, thinkingField } from './llm-ui.js';
@@ -24,7 +25,7 @@ function upgradeWording(settings) {
     const prefix = settings.version === 9 ? v092PerspectivePrefix : oldPerspectivePrefix;
     for (const preset of settings.presets ?? []) {
         for (const entry of preset.entries ?? []) {
-            if (entry.name === perspectiveName && entry.content === prefix + perspective) entry.content = perspective;
+            if (entry.name === perspectiveName && matchesPriorPerspective(entry.content, prefix + perspective)) entry.content = perspective;
             if (settings.version < 9 && entry.name === '场景分类与还原' && entry.content === oldScene) entry.content = scene;
         }
     }
@@ -37,7 +38,7 @@ function upgradePerspective(settings) {
     const oldGuidance = oldPerspectivePrefix + perspectiveGuidance;
     for (const item of settings.presets) {
         for (const rule of item.entries) {
-            if (rule.name !== perspectiveName || rule.content !== oldGuidance ||
+            if (rule.name !== perspectiveName || !matchesPriorPerspective(rule.content, oldGuidance) ||
                 rule.triggerMode !== 'trigger' || rule.triggerWords !== oldWords || rule.andTriggerWords) continue;
             Object.assign(rule, { content: next.content, triggerMode: 'always', triggerWords: '' });
         }
@@ -72,6 +73,7 @@ function upgradeDirector(settings) {
 
 export function initSettings(store) {
     const previous = store.stImage;
+    if (previous?.presets) upgradeSceneEntries(previous.presets);
     if (previous?.version >= 4 && previous.version <= 9) upgradeWording(previous);
     if (previous?.version === 6) {
         upgradePerspective(previous);

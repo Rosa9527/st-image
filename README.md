@@ -196,10 +196,10 @@ AI 建档、剧情分析和连接测试共用 **LLM → 最大输出 Token**，�
 
 | 设计稿中的区块 | 记录的画面资料 | 正式绘图词 |
 |---|---|---|
-| `shot_design` | 摘录含动作主体与对象的原句，记录机位、光线、画框、物件和每人能看清的部分 | `camera`、`layout`、`environment`、`lighting`，以及各档案的 `visible` |
+| `shot_design` | 摘录含动作主体与对象的原句，记录机位、光线、画框、物件和每人能看清的部分 | `scene` 中的空间关系、镜头修饰和各档案的 `visible` |
 | `viewer_frame` | 仅第一人称使用。记录观察者姿势、视线、自身入画部位与入画方向 | 保留 `pov`。观察者身体入画时，才增加来源为 `viewer` 的人物层 |
 | `person_N` | 一人一份，写明英文称呼、画内轮廓和可见的外貌、衣着、姿态、左右手动作、互动对象、表情和视线 | 同号 `character_N` 的位置与裁切、`appearance`、`outfit`、`action` |
-| `shot_summary` | 按本镜编号分组统计人数，汇总画面称呼、接触关系、动作归属、空间排布和画面文字 | 人数合计、`main_action`、`layout` 及可选的 `Text:` |
+| `shot_summary` | 按本镜编号分组统计人数，汇总画面称呼和接触关系，写出完整英文画面及可选的补充信息 | 人数合计、`scene`、辅助段及可选的 `Text:` |
 
 多人同框时，模型先选一个共同的画框，再按位置写出每人的英文轮廓。例如两侧的人跪坐，中间的人躺在长椅上，画面可能同时拍到两侧从头到膝、中间从头到腰。全图的景别写在 `camera`，各人物层沿用自己的轮廓。同一人的称呼、位置和清晰度应在各处一致。
 
@@ -211,21 +211,24 @@ AI 建档、剧情分析和连接测试共用 **LLM → 最大输出 Token**，�
 
 ### V5 场景与构图
 
-正式分镜先写 `main_action`，再在 `scene_composition` 内写公共标签和四段构图。插件取出容器里的内容，与事件合成一条主提示词。人数、`pov` 和画风等公共标签放在各段之前。需要画面文字时，把原文放在最后，例如 `Text: STOP, WAIT`。
+每镜用一个 `<scene>` 描述一张静止画面。把主体的位置、姿态、动作、支撑面和前后关系写在同一段自然英文里。只读这一段，就应该能看出画面中有谁、各自在什么位置、正在发生什么。纯风景也可以直接写在这里。
 
-| 标签 | 描述内容 |
+分镜模型在 `scene_composition` 内先写人数、`pov` 等公共标签，再写 `scene` 和可选的辅助段。插件取出容器里的内容，加上画风，作为一条字符串发给 NovelAI。画面文字放在末尾，例如 `Text: STOP, WAIT`。
+
+| 标签 | 作用 |
 |---|---|
-| `<main_action>` | 谁对谁做了什么，定格在动作的哪一刻 |
-| `<camera>` | 景别、视线方向和一个焦点 |
-| `<layout>` | 相对位置、远近、遮挡和接触点 |
-| `<environment>` | 取景范围内的场地、背景和道具状态 |
-| `<lighting>` | 光源方向、照亮的区域与明暗关系 |
+| `<scene>` | 完整的画面描述，直接沿用设计稿中“整体画面”的原段 |
+| `<camera>` | 可选，补充景别、观察角度与焦点 |
+| `<environment>` | 可选，补充场地、背景材质和次要物件 |
+| `<lighting>` | 可选，补充光源方向、照明区域和明暗关系 |
 
-例如，第一人称接信的主提示词可以写成
+例如第一人称接信时，主提示词可以写成
 
 ```text
-pov, 1girl, 1boy, <main_action>The stationmaster hands the viewer a letter.</main_action>, <camera>close-up, looking down at the letter</camera>, <layout>viewer’s fingers at the bottom edge, letter in the center, stationmaster’s hand beyond it</layout>, <environment>train platform, worn wooden bench</environment>, <lighting>warm side light on the envelope</lighting>
+pov, 1girl, 1boy, <scene>The stationmaster holds one end of a letter across the counter. Its near corner touches the viewer's fingertips at the bottom of the frame.</scene>, <camera>close-up, eye level</camera>, <environment>train platform, tracks in the distance</environment>, <lighting>warm evening side light</lighting>
 ```
+
+升级或导入预设时，插件只更新与旧版内置原文完全一致的相关条目，保留开关、触发条件和自定义文字。旧版 `main_action` 与 `layout` 仍可解析，已有分镜重绘会沿用原格式。重新分析剧情才会生成新的 `scene`。自定义条目若明确要求旧格式，可以在预设编辑器中手动调整。
 
 ### 角色外貌的可见范围
 
@@ -291,8 +294,8 @@ girl, on the left, back to viewer, <appearance>black hair, long braid</appearanc
 人数标签：girl[1,2] → 2girls
 接触关系：1 与 2 各捏住信的一端
 画面称呼：1 the traveler in navy｜2 the stationmaster
-动作归属：The traveler in navy hands a letter to the stationmaster, each holding one end.
-空间排布：traveler in navy on the left, letter in the center, stationmaster on the right
+整体画面：The traveler in navy stands on the left with her back turned, handing a letter across the center to the stationmaster on the right. Each holds one end of the letter.
+补充信息：camera=medium shot, eye level, focus on the letter｜environment=train platform, tracks in the background｜lighting=warm evening light from the side across the platform
 </shot_summary>
   </image_think>
   <image>
@@ -300,10 +303,9 @@ girl, on the left, back to viewer, <appearance>black hair, long braid</appearanc
     <regex>她把信递给了站长</regex>
     <title_styled>交接来信</title_styled>
     <prompts>
-      <main_action>The traveler in navy hands a letter to the stationmaster, each holding one end.</main_action>
       <scene_composition>2girls,
-        <camera>medium shot, eye level, focus on the letter between their hands</camera>,
-        <layout>traveler in navy on the left, letter in the center, stationmaster on the right</layout>,
+        <scene>The traveler in navy stands on the left with her back turned, handing a letter across the center to the stationmaster on the right. Each holds one end of the letter.</scene>,
+        <camera>medium shot, eye level, focus on the letter</camera>,
         <environment>train platform, tracks in the background</environment>,
         <lighting>warm evening light from the side across the platform</lighting>
       </scene_composition>
@@ -336,6 +338,7 @@ girl, on the left, back to viewer, <appearance>black hair, long braid</appearanc
 | `src/illustrator.js`、`src/queue.js` | 分镜流程、串行调度、写回校验 |
 | `src/presets.js`、`src/preset-ui.js` | 分条预设、触发条件、导入导出与本地预览 |
 | `src/prompt.js`、`src/pov.js`、`src/story.js`、`src/captions.js` | 分镜协议、第一人称规则、原文定位、标记与提示词合并 |
+| `src/scene-upgrade.js` | 升级旧版内置场景条目 |
 | `src/shot-sheet.js` | 分镜设计稿规则与示例生成 |
 | `src/character-xml.js` | 逐镜校正角色标签及位置编号 |
 | `src/filters.js`、`src/filter-worker.js`、`src/filter-ui.js` | 过滤规则、原文定位、隔离执行与本地测试 |

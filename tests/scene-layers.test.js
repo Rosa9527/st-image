@@ -26,7 +26,7 @@ test('scene XML uses canonical order and passes the complete lettering through a
     const { base, fields: parts } = readScene(element(text('1girl, '), child('layout', fields.layout),
         text(', '), child('camera', fields.camera), child('environment', fields.environment),
         child('lighting', fields.lighting), text(', Text: STOP, WAIT')), '镜头');
-    assert.deepEqual(parts, fields);
+    assert.deepEqual(parts, { scene: undefined, ...fields });
     assert.equal(layeredScene(base, main, parts), caption);
     assert.deepEqual(captionTags(caption), ['1girl', ...sections, 'Text: STOP, WAIT']);
     assert.equal(sceneCaption(caption, '', '1.2::fog, rain::, low angle'),
@@ -64,15 +64,17 @@ test('after saving and resuming, independent scene and actor switches only chang
     }
 });
 
-test('all built-in examples separate framing, layout, setting and lighting, including with the sheet off', () => {
+test('each example has one unified scene and optional modifiers, including with the sheet off', () => {
     const cfg = { ...initSettings({}), povName: '齐云' };
     for (const povEnabled of [false, true]) for (const sheet of [false, true]) {
         cfg.presets[0].fixed.shotSheet = sheet;
         const system = compilePrompt({ ...cfg, povEnabled }, { lines: [{text: '站台'}] }).messages[0].content;
         const scenes = [...system.matchAll(/<scene_composition>(.*?)<\/scene_composition>/gs)];
         assert.equal(scenes.length, sheet ? 2 : 1);
-        for (const [, scene] of scenes) {
-            assert.deepEqual([...scene.matchAll(/<(\w+)>/g)].map(m => m[1]), Object.keys(fields));
+        assert.doesNotMatch(system, /main_action|\blayout\b/);
+        for (const [i, [, scene]] of scenes.entries()) {
+            const tags = i ? ['scene', 'camera', 'lighting'] : ['scene', 'camera', 'environment', 'lighting'];
+            assert.deepEqual([...scene.matchAll(/<(\w+)>/g)].map(m => m[1]), tags);
         }
     }
 });
@@ -87,4 +89,48 @@ test('legacy scene settings opt in once and respect disabled flags; duplicate se
     assert.equal(initSettings(store).sceneXml, false);
     assert.equal(cfg.characterXml, false);
     assert.throws(() => readScene(element(child('camera', 'wide'), child('camera', 'tight')), '第 1 镜场景'), /第 1 镜场景/);
+});
+
+test('one scene stays intact through XML, chat, style merge and both NovelAI base fields', () => {
+    const paragraph = "On the left, the traveler holds the letter, one hand on each corner. The viewer's hand reaches in from below.";
+    const {base, fields} = readScene(element(text('pov, 1girl, 1boy, '), child('lighting','evening, warm'),
+        child('scene', paragraph), text(', Text: STOP, WAIT')), '第 1 镜');
+    const scene = layeredScene(base, '', fields);
+    const body = '<scene>' + paragraph + '</scene>, <lighting>evening, warm</lighting>';
+    assert.equal(scene, '1girl, 1boy, pov, ' + body + ', Text: STOP, WAIT');
+    assert.equal(layeredScene(base, 'obsolete action', {...fields, layout:'obsolete position'}), scene);
+    const [shot] = readShots(marker({ id: crypto.randomUUID(), scene, characters: [] }));
+    for (const sceneXml of [true, false]) {
+        const cfg = { ...initSettings({}), style: 'watercolor', sceneXml };
+        const req = novelRequest(cfg, shot);
+        const expected = 'watercolor, ' + (sceneXml ? scene : scene.replace(/<[^>]+>/g, ''));
+        assert.equal(req.input, expected);
+        assert.equal(req.parameters.v4_prompt.caption.base_caption, expected);
+        assert.ok(formatShotLog(cfg, [{ ...shot, index: 1 }]).includes(expected));
+    }
+});
+
+test('a scene can stand on its own with no actors or modifiers', () => {
+    const {base, fields} = readScene(element(child('scene','Rain falls over the pier.')), '空镜');
+    assert.equal(layeredScene(base, '', fields), '<scene>Rain falls over the pier.</scene>');
+    assert.throws(() => readScene(element(child('scene','   ')), '空镜'), /画面描述为空/);
+    assert.throws(() => readScene(element(child('scene','one'),child('scene','two')), '空镜'), /重复/);
+});
+
+test('upgrading a saved default scene entry preserves the user’s switches, custom triggers and edited copies', () => {
+    const store = {};
+    const cfg = initSettings(store);
+    const original = cfg.presets[0].entries.find(e => e.name === '场景构图与光线');
+    const next = original.content;
+    original.content = 'scene_composition 只写公共信息，顺序为分类、人数、景别、机位、地点、光源、关键道具。单人如 1girl, solo，多人如 1girl, 1boy，不叠加 2people。完整动作关系放 main_action，由插件并入场景。不要重复人数、地点或画质词，固定画风由插件加入。仅当原文要求画面内有文字时，末尾写 Text: 及逐字原文。';
+    Object.assign(original, {enabled:false, triggerMode:'trigger', triggerWords:'站台'});
+    const custom = { ...original, content: original.content + ' 自定义' };
+    const before = structuredClone(custom);
+    cfg.presets[0].entries.push(custom);
+    initSettings(store);
+    assert.equal(original.content, next);
+    assert.equal(original.enabled, false);
+    assert.equal(original.triggerMode, 'trigger');
+    assert.equal(original.triggerWords, '站台');
+    assert.deepEqual(custom, before);
 });

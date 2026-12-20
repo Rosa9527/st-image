@@ -22,9 +22,9 @@ for (const povEnabled of [false, true]) {
         }
         assert.deepEqual(sections.map(m => m[1]), names);
         assert.deepEqual(sections[0][2].trim().split('\n').map(s => s.split('：')[0]), fields);
-        assert.match(sections.at(-1)[2], /人数标签：.+\n接触关系：.+\n画面称呼：.+\n动作归属：.+\n空间排布：.+/);
+        assert.match(sections.at(-1)[2], /人数标签：.+\n接触关系：.+\n画面称呼：.+\n整体画面：.+\n补充信息：.+/);
         assert.match(sheet, /姿态：.+\n手部：.+\n互动：.+\n表情视线：/);
-        assert.match(sheet, povEnabled ? /我只露出接信的手/ : /The traveler in navy hands a letter/);
+        assert.match(sheet, povEnabled ? /我只露出接信的手/ : /The traveler in navy stands on the left/);
         assert.match(messages.at(-1).content, /image_think → image.+shot_design.+person_N.+shot_summary/);
         settings.thinking = 'max';
         assert.deepEqual(compilePrompt(settings, story).messages, messages);
@@ -111,7 +111,7 @@ test('unregistered actors in the demonstration stay free of invented profile ref
     assert.match(system, /纯旁观.*pov, 2girls/);
 });
 
-test('two adjacent examples reuse the English action and end each frame at its image', () => {
+test('two adjacent examples reuse the complete English scene and end each frame at its image', () => {
     for (const povEnabled of [true, false]) {
         const settings = { ...initSettings({}), povEnabled, povName: '旅人', povType: 'boy',
             profiles: [{ name: '站长', keywords: ['站长'], dna: 'girl' }, { name: '旅客', keywords: ['旅客'], dna: 'girl' }] };
@@ -123,12 +123,12 @@ test('two adjacent examples reuse the English action and end each frame at its i
         const sheets = [...xml.matchAll(/<image_think>([\s\S]*?)<\/image_think>/g)].map(m => m[1]);
         const images = [...planXml(xml).matchAll(/<image>([\s\S]*?)<\/image>/g)].map(m => m[1]);
         for (const [i, sheet] of sheets.entries()) {
-            const action = sheet.match(/动作归属：(.+)/)[1];
-            assert.ok(images[i].includes('<main_action>' + action + '</main_action>'));
+            const description = sheet.match(/整体画面：(.+)/)[1];
+            assert.ok(images[i].includes('<scene>' + description + '</scene>'));
             for (const row of sheet.match(/^\d+｜.+$/gm)) {
                 const parts = row.split('｜');
                 assert.equal(parts.length, 5);
-                assert.ok(action.toLowerCase().includes(parts[3]));
+                assert.ok(description.toLowerCase().includes(parts[3]));
             }
         }
         assert.doesNotMatch(sheets[1], /衣着：|表情视线：|外貌：|<person_2>/);
@@ -167,11 +167,19 @@ test('person cards carry over only visible details and share their formal scene 
         for (const [, sheet, shot] of pairs) {
             for (const [field, tag] of [['场地物件', 'environment'], ['光影范围', 'lighting']]) {
                 const value = sheet.split(field + '：')[1].split('\n')[0];
+                if (tag === 'environment' && !shot.includes('<environment>')) {
+                    assert.match(shot, /<scene>.*metal panel/);
+                    continue;
+                }
                 assert.ok(shot.includes('<' + tag + '>' + value + '</' + tag + '>'));
             }
             const summary = sheet.split('<shot_summary>')[1];
-            const layout = summary.split('空间排布：')[1].split('\n')[0];
-            assert.ok(shot.includes('<layout>' + layout + '</layout>'));
+            assert.doesNotMatch(summary, /动作归属：|空间排布：/);
+            const extras = summary.match(/补充信息：(.+)/)[1].split('｜');
+            for (const item of extras) {
+                const [tag, value] = item.split('=');
+                assert.ok(shot.includes('<' + tag + '>' + value + '</' + tag + '>'));
+            }
             const cast = summary.split('画面称呼：')[1].split('\n')[0];
             const cards = [...sheet.matchAll(/<person_(\d+)>([\s\S]*?)<\/person_\1>/g)];
             assert.equal(cards.length, shot.match(/<character_\d+>/g).length);
@@ -207,20 +215,20 @@ test('drawing references distinguish the observer, visible cast and original anc
         assert.match(end, /齐云 对应 the viewer.+looking at the viewer/);
         assert.match(end, /原创人名和拼音.+regex 仍摘原文.+同人主标签/);
         assert.match(end, /景别只写在 camera.+共用同一画框/);
-        assert.match(system, /reclining figure centered.+torso unobstructed/);
+        assert.match(system, /a woman reclines along the couch.+torso unobstructed/);
         assert.match(system, /纯视角以画内人物为动作主语/);
         assert.match(system, /我看见旅客扶起站长.+The traveler supports the stationmaster/);
         assert.match(end, /我身后的人留在画外/);
         assert.ok(end.includes('[P1] 齐云俯身望向三位旅客。'));
         assert.equal(system.includes('画内轮廓：'), enabled);
-        assert.equal(system.includes('空间排布：'), enabled);
+        assert.equal(system.includes('整体画面：'), enabled);
         if (enabled) {
             const example = system.match(/<images>\s*<image_think>[\s\S]*?<\/images>/)[0];
             assert.match(example, /定格瞬间：P2｜站长把信递到我面前｜/);
             assert.match(system, /标牌等物件只进入场景/);
             assert.match(example, /画面称呼：1 the stationmaster｜2 the viewer｜3 the traveler in navy/);
             assert.match(example, /画面称呼：1 the right hand｜视角 the viewer/);
-            assert.doesNotMatch(planXml(example), /画面称呼|画内轮廓|空间排布/);
+            assert.doesNotMatch(planXml(example), /画面称呼|画内轮廓|整体画面/);
         }
     }
 });

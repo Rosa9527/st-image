@@ -70,7 +70,9 @@ export function readPerson(element, label) {
 }
 
 export function readScene(element, label) {
-    return readSections(element, label, {
-        camera: undefined, layout: undefined, environment: undefined, lighting: undefined,
+    const result = readSections(element, label, {
+        scene: undefined, camera: undefined, layout: undefined, environment: undefined, lighting: undefined,
     });
+    if (result.fields?.scene === '') throw new Error(label + '的 scene 画面描述为空，请检查日志');
+    return result;
 }

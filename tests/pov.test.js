@@ -99,7 +99,7 @@ test('spatial guidance appears only in POV requests and reaches the final turn e
     const system = messages[0].content;
     assert.match(system, /区分主体朝向、动作方向与观察方向/);
     assert.match(system, /stern toward the bow.*bow toward the stern/);
-    assert.match(system, /<scene_composition>pov,.*foreground.*stationmaster behind the letter/);
+    assert.match(system, /<scene_composition>pov,.*<scene>The stationmaster.*fingertips in the foreground.*right edge/);
     assert.doesNotMatch(system, /从画面下缘进入|hand reaches up from the lower edge/);
     assert.match(messages.at(-1).content, /scene_composition.*近处.*远处/);
     config.povEnabled = false;

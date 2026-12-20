@@ -1,3 +1,4 @@
+import { upgradeSceneEntries } from './scene-upgrade.js';
 import { showDialog, toast } from './toast.js';
 import { builtinPreset, compilePrompt } from './prompt.js';
 import { entry, exportPreset, fixed, importPresets, preset, roles, uniqueName } from './presets.js';
@@ -291,6 +292,7 @@ export function mountPresets(panel, settings, actions, log) {
         try {
             const source = file.files[0];
             const items = importPresets(JSON.parse(await source.text()), source.name.replace(/\.json$/i, ''));
+            upgradeSceneEntries(items);
             add(items);
             const note = '已新增 ' + items.length + ' 套分镜预设';
             log(note);

@@ -15,16 +15,16 @@ export function sheetRules(pov) {
 只有可见的角色才写 person_N，other 表示其他类型的角色。每人一份，按画面顺序从 1 连续编号。首行是「编号｜人物及来源｜计数标签｜英文画面称呼｜位置、身体朝向、清晰范围」。首行的英文称呼就是此人在本镜唯一的绘图称呼。多人优先取 the woman on the left 等位置称呼，局部用 the hand on the left。已建档者按清晰范围附对应 visible 取值。仅手脚为 none，头部出框的躯干为 identity，能辨发型的背影为 identity,hair，正面五官清晰才用 all。
 画内轮廓：写一条英文短语，交代本人在画框中的唯一位置、朝向、支撑物和连续可见范围，写出从哪里到哪里，如 head to waist visible。正式 prompt 在计数标签后照用这条短语。
 人物资料按可见内容展开。外貌：无档案者仅写原文支持的可见特征。衣着：正文或上一镜有依据且当前可见的服饰与穿戴状态。姿态：身体朝向、重心与支点。手部：左右手各持何物、动作方向和落点。互动：自己的部位与对方编号、部位或共同道具的关系。只有清晰范围包含正脸时才加「表情视线」，写神态与目光落点。
-多人互动分别写清每人的动作，区分发起和承接。静态单人可合并短句，局部特写只留实际可见的部位和动作。缺少依据的字段省略。空镜跳过所有 person_N，人数写无，动作写景物状态。
+多人互动分别写清每人的动作，区分发起和承接。静态单人可合并短句，局部特写只留实际可见的部位和动作。缺少依据的字段省略。空镜跳过所有 person_N，人数写无。
 <shot_summary>
 人数标签：按计数标签列出各组的本镜编号，箭头右边写合计。每个编号只归一组，局部和全身同样计一人。
 接触关系：用编号和部位标明物品归属与支点，多个接触点分开列。无接触时省略。
 画面称呼：按编号摘录 person_N 首行的英文称呼。空镜省略。${pov ? '视角称呼固定为 the viewer，纯旁观时只作视线参照，放在人数分组之外。' : ''}
-动作归属：从画面称呼中挑选主语和对象，写一句可见主事件。配角只在站位和个人层出现即可。
-空间排布：直接写 layout 的英文原句，每人沿用同一个位置和轮廓。多人按画面顺序安排，保留主体身体延伸的空间。
+整体画面：直接写 scene 的完整英文原段。用画面称呼串起人物所处的位置、彼此关系、姿态和动作结果。只写同一瞬间能看见的内容。空景写景物及其空间关系。
+补充信息：只列整体画面尚缺的英文短语，分别标 camera、environment、lighting。已经描述完整的部分跳过。例如主段已写清雪地、松林和落日，只需 camera=wide shot。
 画面文字：仅在有画内文字时逐字记录。
 </shot_summary>
-正式 XML 沿用同一份设计稿。动作归属和空间排布原句分别填 main_action 和 layout。取景与焦点写入 camera，场地物件写入 environment，光影范围写入 lighting。person_N 对应同号 character_N，位置和裁切放在 prompt 开头，外貌、衣着和动作分别对应 appearance、outfit 和 action。个人动作保持各自的支点和接触方向。`;
+正式 XML 沿用同一份设计稿。整体画面原段填入 scene。按补充信息实际列出的项目生成对应的修饰段。person_N 对应同号 character_N，位置和裁切放在 prompt 开头，外貌、衣着和动作分别对应 appearance、outfit 和 action。个人动作保持各自的支点和接触方向。`;
 }
 
 function samplePerson(p, index) {
@@ -40,7 +40,7 @@ function samplePerson(p, index) {
     ].filter(Boolean).join('\n');
 }
 
-export function sampleSheet({ paragraph, quote, moment, camera, bounds, clarity, people, count, contact, main, scene, observer }) {
+export function sampleSheet({ paragraph, quote, moment, camera, bounds, clarity, people, count, contact, scene, observer }) {
     const groups = ['girl', 'boy', 'other'].flatMap(type => {
         const slots = people.flatMap((p, i) => p.type === type ? [i + 1] : []);
         return slots.length ? [type + '[' + slots.join(',') + ']'] : [];
@@ -59,7 +59,7 @@ export function sampleSheet({ paragraph, quote, moment, camera, bounds, clarity,
 机位纵深：${camera}
 光影范围：${scene.lighting}
 画框边界：${bounds}
-场地物件：${scene.environment}
+场地物件：${scene.setting ?? scene.environment}
 清晰范围：${clarity}
 </shot_design>${viewer}
 ${people.map(samplePerson).join('\n')}
@@ -67,8 +67,8 @@ ${people.map(samplePerson).join('\n')}
 人数标签：${groups.join(' ')} → ${count}
 接触关系：${contact}
 画面称呼：${people.map((p, i) => (i + 1) + ' ' + p.label).join('｜')}${observer && slot < 0 ? '｜视角 the viewer' : ''}
-动作归属：${main}
-空间排布：${scene.layout}
+整体画面：${scene.description}
+补充信息：${['camera', 'environment', 'lighting'].filter(key => scene[key]).map(key => key + '=' + scene[key]).join('｜')}
 </shot_summary>
 </image_think>
 `;

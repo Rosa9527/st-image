@@ -2,7 +2,7 @@ const key = value => value.trim().normalize('NFKC').toLowerCase().replace(/\s+/g
 
 // A saved scene is tokenized again when applying the current style. Treat
 // each complete section as one token, including any commas inside it.
-const sceneSection = /^<(main_action|camera|layout|environment|lighting)>/;
+const sceneSection = /^<(scene|main_action|camera|layout|environment|lighting)>/;
 
 // Keep weighted spans, grouped tags and literal lettering intact.
 export function captionTags(input) {
@@ -86,7 +86,10 @@ export function layeredScene(base, main, fields) {
     if (!fields) return sceneCaption(base, main);
     const tags = captionTags(base);
     const lettering = /^text\s*:/i.test(tags.at(-1)) ? tags.pop() : '';
-    for (const [name, value] of Object.entries({ main_action: main, ...fields })) {
+    // A complete scene supersedes the split action/layout of older templates.
+    const { scene, camera, environment, lighting } = fields;
+    const parts = scene ? { scene, camera, environment, lighting } : { main_action: main, ...fields };
+    for (const [name, value] of Object.entries(parts)) {
         if (value) tags.push(`<${name}>${value}</${name}>`);
     }
     if (lettering) tags.push(lettering);

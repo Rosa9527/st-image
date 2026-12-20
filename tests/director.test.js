@@ -12,14 +12,14 @@ const profiles = [
     { ref: 'C2', kind: 'original', dna: { identity: 'boy', eyes: 'gray eyes', hair: 'black hair' } },
 ];
 
-test('director reserves the key event, gives action a separate field and shows both roles', () => {
+test('director reserves the key event, describes the whole scene and shows both roles', () => {
     const settings = initSettings({});
     settings.profiles = profiles.map((p, i) => ({ ...p, name: '甲乙'[i], keywords: ['甲乙'[i]] }));
     const { messages } = compilePrompt(settings, { lines: [{ text: '甲乙一起抬起了木箱。' }] });
     const system = messages[0].content;
     assert.doesNotMatch(system, /用握紧的手/);
     assert.match(system, /只有一张/);
-    assert.match(system, /<main_action>.*<\/main_action>/);
+    assert.match(system, /<scene>.*<\/scene>/);
     assert.match(system, /<profile>C1<\/profile><visible>identity,hair/);
     assert.match(system, /<profile>C2<\/profile><visible>all/);
     assert.match(system, /nsfw/);
